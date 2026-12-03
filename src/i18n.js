@@ -1,8 +1,10 @@
+import { feedbackMessages } from './feedback-i18n.js';
 import { releaseMessages } from './release-i18n.js';
 import { qaMessages } from './qa-i18n.js';
 import { catalogMessages } from './catalog-i18n.js';
 export const messages = {
   es: {
+    ...feedbackMessages.es,
     ...releaseMessages.es,
     ...qaMessages.es,
     ...catalogMessages.es,
@@ -236,6 +238,9 @@ export const messages = {
     confirmLogout: 'Cerrar sesión',
     linkRequired: 'Pega el enlace de Jira, Azure DevOps, Figma u otro recurso.',
     errors: {
+      BUG_LINK_MISMATCH: 'El ID del bug no coincide con el enlace de Azure.',
+      DUPLICATE_BUG: 'Ya existe un bug con este ID y enlace en el proyecto.',
+      EMPTY_CASE_NOTE: 'Escribe una nota en el caso antes de compartirla.',
       INVALID_MATRIX: 'Selecciona una matriz con Id Caso de Prueba, pasos y resultados esperados.',
       DUPLICATE_MATRIX_CASE:
         'La matriz tiene identificadores de casos duplicados. Corrígelos antes de importar.',
@@ -274,6 +279,7 @@ export const messages = {
     },
   },
   en: {
+    ...feedbackMessages.en,
     ...releaseMessages.en,
     ...qaMessages.en,
     ...catalogMessages.en,
@@ -505,6 +511,9 @@ export const messages = {
     confirmLogout: 'Sign out',
     linkRequired: 'Paste a Jira, Azure DevOps, Figma, or another resource link.',
     errors: {
+      BUG_LINK_MISMATCH: 'The bug ID does not match the Azure link.',
+      DUPLICATE_BUG: 'A bug with this ID and link already exists in the project.',
+      EMPTY_CASE_NOTE: 'Write a case note before sharing it.',
       INVALID_MATRIX: 'Choose a matrix with test case IDs, steps and expected results.',
       DUPLICATE_MATRIX_CASE: 'The matrix contains duplicate case IDs. Fix them before importing.',
       EMAIL_MISMATCH: 'Both email addresses must match.',

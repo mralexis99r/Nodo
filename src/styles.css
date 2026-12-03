@@ -3112,3 +3112,84 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.qa-overview {
+  margin: 24px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px;
+}
+.qa-metric-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+.qa-metric-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 15px;
+  text-align: left;
+  display: grid;
+  gap: 8px;
+  background: var(--surface);
+}
+.qa-metric-card:hover {
+  background: var(--hover);
+}
+.qa-metric-card strong {
+  font-size: 25px;
+  color: var(--text);
+}
+.qa-metric-card small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.qa-attention {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 20px;
+}
+.qa-module-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.qa-module-table caption {
+  text-align: left;
+  font-weight: 600;
+  margin: 10px 0;
+}
+.qa-module-table th,
+.qa-module-table td {
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.qa-module-table th {
+  color: var(--muted);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.audit-history {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.audit-history article {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+  font-size: 12px;
+}
+.audit-history time {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  .qa-metric-cards {
+    grid-template-columns: 1fr;
+  }
+}

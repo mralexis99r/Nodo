@@ -18,7 +18,7 @@ La dirección del producto es mantener Nodo simple, funcional y minimalista. Est
 
 - [ ] Revisar la experiencia visual y los flujos con uso diario real.
 - [x] Confirmación doble del correo y verificación obligatoria por código de uso único.
-- [ ] Configurar un proveedor SMTP real para enviar códigos.
+- [x] Integrar Brevo y SMTP para enviar códigos reales.
 - [ ] Recuperación de contraseña.
 - [ ] Exportación y respaldo desde la interfaz.
 - [ ] Importar notas y contenido desde Notion o Markdown.
@@ -38,7 +38,11 @@ La dirección del producto es mantener Nodo simple, funcional y minimalista. Est
 
 ## Escala y comunidad
 
-- [ ] Definir plataforma de alojamiento y operación.
-- [ ] Incorporar migraciones y valorar PostgreSQL según el uso.
+- [x] Publicar en Render con PostgreSQL en Neon.
+- [x] Incorporar migraciones versionadas de SQLite y PostgreSQL.
 - [ ] Agregar observabilidad y pruebas de carga.
 - [ ] Evaluar colaboración únicamente si mantiene clara la privacidad del espacio personal.
+
+## Feedback y siguientes entregas
+
+La versión 1.0.0.2 incorpora el primer bloque de consistencia: bugs canónicos, estados e identificadores separados, tres indicadores QA y auditoría de campos principales. El [backlog consolidado](feedback-backlog.md) conserva el alcance completo y distingue lo implementado de las siguientes entregas de trabajo diario, trazabilidad, análisis e integraciones. Consulta las [notas de versión](release-1.0.0.2.md) para las fórmulas y la migración.

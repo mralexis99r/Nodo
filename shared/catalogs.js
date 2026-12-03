@@ -1,3 +1,4 @@
+import { caseResults, bugStates, caseState, bugStateFromLegacy } from './qa-model.js';
 import { bugReport } from './bugs.js';
 import { qaStatuses } from './qa.js';
 
@@ -39,7 +40,10 @@ export const workAreas = [
 export const workTypes = ['story', 'feature', 'task', 'bug', 'spike'];
 export const workStatuses = ['todo', 'progress', 'blocked', 'done'];
 export function catalogValues(field, dataset = 'cases') {
-  if (field === 'status') return dataset === 'tasks' ? workStatuses : qaStatuses;
+  if (field === 'status')
+    return dataset === 'tasks'
+      ? workStatuses
+      : [...(dataset === 'cases' ? caseResults : bugStates), ...qaStatuses];
   if (field === 'classification') return dataset === 'tasks' ? workAreas : qaClassifications;
   if (field === 'automation') return dataset === 'tasks' ? [] : automationStates;
   if (field === 'itemType') return workTypes;
@@ -92,7 +96,12 @@ export function catalogLabel(field, value, dataset, t) {
   if (normalized === null) return t('catalogOriginal', { value });
   if (field === 'status' && dataset === 'tasks')
     return t(normalized === 'progress' ? 'inProgress' : normalized);
-  if (field === 'status') return normalized;
+  if (field === 'status')
+    return caseResults.includes(normalized) && dataset === 'cases'
+      ? t(`caseResults.${normalized}`)
+      : bugStates.includes(normalized) && dataset === 'bugs'
+        ? t(`bugStates.${normalized}`)
+        : normalized;
   if (field === 'priority') return t(normalized);
   return t(`catalogLabels.${normalized}`);
 }
@@ -109,7 +118,12 @@ export function groupRecords(pages, dataset, field) {
   if (dataset === 'bugs') records = bugReport(pages);
   const groups = new Map();
   for (const row of records) {
-    const value = row[field] || (dataset === 'tasks' && field === 'itemType' ? 'task' : '');
+    const value =
+      field === 'status' && dataset === 'cases'
+        ? caseState(row).result
+        : field === 'status' && dataset === 'bugs'
+          ? row.state || bugStateFromLegacy(row.status)
+          : row[field] || (dataset === 'tasks' && field === 'itemType' ? 'task' : '');
     const normalized = catalogValue(field, value, dataset);
     const key = normalized === null ? `original:${value}` : normalized;
     const group = groups.get(key) || { key, value, count: 0 };

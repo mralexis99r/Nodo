@@ -1,43 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Search, Table2, Trash2 } from 'lucide-react';
 import { qaCategory, qaStatuses, referenceNamePatch } from '../../shared/qa';
-import { External, IconButton, Modal } from '../ui';
+import { ErrorMessage, External, IconButton, Modal } from '../ui';
 import { validUrl } from '../api';
 import CatalogSelect from './CatalogSelect';
 import { catalogLabel, catalogValues } from '../../shared/catalogs';
+import AuditHistory from './AuditHistory';
+import { caseResults, caseDispositions, caseState } from '../../shared/qa-model';
 import { bugReport, externalBugKey } from '../../shared/bugs';
 import { applyWorkItemPatch, azureWorkItemId } from '../../shared/work-links';
 
-export function QASummary({ summary, t }) {
-  return (
-    <div className="qa-summary" aria-label={t('qaSummary')}>
-      {[
-        'total',
-        'passed',
-        'corrected',
-        'closed',
-        'pending',
-        'affected',
-        'blocked',
-        'openBugs',
-        'unconfirmedBugs',
-      ].map((key) => (
-        <div key={key}>
-          <strong>{summary[key]}</strong>
-          <span>{t(`qaMetrics.${key}`)}</span>
-        </div>
-      ))}
-      <p>{t('qaSummaryHelp')}</p>
-      {summary.missingReference > 0 && (
-        <p className="qa-warning">
-          {t('qaMissingReferences', { count: summary.missingReference })}
-        </p>
-      )}
-    </div>
-  );
-}
+export { default as QASummary } from './QASummary';
 
-export default function QATracker({ block, pages: projectPages = [], onChange, t }) {
+export default function QATracker({
+  block,
+  pages: projectPages = [],
+  onChange,
+  projectId,
+  pageId,
+  onShareNote,
+  t,
+}) {
+  const [shareError, setShareError] = useState('');
+  const [sharing, setSharing] = useState(false);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
@@ -51,9 +36,11 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
   const pageSize = 10;
   const rows = block.rows.filter(
     (row) =>
-      (status === 'all' || row.status === status) &&
+      (status === 'all' || (isBug ? row.status : caseState(row).result) === status) &&
       [
         row.reference,
+        row.caseId,
+        row.storyId,
         row.title,
         azureWorkItemId(row.url) || row.workItemId,
         row.note,
@@ -83,10 +70,16 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
     );
   }
   function applyBulkStatus() {
-    if (!selectedIds.size || !catalogValues(bulkField).includes(bulkStatus)) return;
+    if (
+      !selectedIds.size ||
+      !(bulkField === 'status' ? caseResults : catalogValues(bulkField)).includes(bulkStatus)
+    )
+      return;
     onChange({
       rows: block.rows.map((row) =>
-        selectedIds.has(row.id) ? { ...row, [bulkField]: bulkStatus } : row,
+        selectedIds.has(row.id)
+          ? { ...row, [bulkField === 'status' ? 'result' : bulkField]: bulkStatus }
+          : row,
       ),
     });
     setCheckedIds([]);
@@ -128,6 +121,8 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
           reference: '',
           title: '',
           status: 'PENDIENTE',
+          result: 'not_run',
+          disposition: 'active',
           classification: '',
           automation: '',
           bug: '',
@@ -145,15 +140,14 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
   }
   const statusSelect = (row) => (
     <select
-      aria-label={`${t('qaStatus')}: ${row.title || row.reference || row.workItemId}`}
-      className={`qa-state qa-${qaCategory(row.status)}`}
-      value={row.status}
-      onChange={(e) => update(row.id, { status: e.target.value })}
+      aria-label={`${t(isBug ? 'qaStatus' : 'caseResult')}: ${row.title || row.reference}`}
+      className={`qa-state qa-${isBug ? qaCategory(row.status) : { passed: 'validated', failed: 'bug', blocked: 'blocked' }[caseState(row).result] || 'pending'}`}
+      value={isBug ? row.status : caseState(row).result}
+      onChange={(e) => update(row.id, { [isBug ? 'status' : 'result']: e.target.value })}
     >
-      <option value="">{t('qaUnspecified')}</option>
-      {qaStatuses.map((value) => (
+      {(isBug ? qaStatuses : caseResults).map((value) => (
         <option key={value} value={value}>
-          {value}
+          {isBug ? value : t(`caseResults.${value}`)}
         </option>
       ))}
     </select>
@@ -194,8 +188,10 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
           }}
         >
           <option value="all">{t('allStatuses')}</option>
-          {qaStatuses.map((value) => (
-            <option key={value}>{value}</option>
+          {(isBug ? qaStatuses : caseResults).map((value) => (
+            <option key={value} value={value}>
+              {isBug ? value : t(`caseResults.${value}`)}
+            </option>
           ))}
         </select>
       </div>
@@ -225,7 +221,7 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                   <option key={field} value={field}>
                     {t(
                       field === 'status'
-                        ? 'qaStatus'
+                        ? 'caseResult'
                         : field === 'classification'
                           ? 'qaClassification'
                           : 'qaAutomation',
@@ -239,9 +235,11 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                 onChange={(event) => setBulkStatus(event.target.value)}
               >
                 <option value="">{t('catalogChooseValue')}</option>
-                {catalogValues(bulkField).map((value) => (
+                {(bulkField === 'status' ? caseResults : catalogValues(bulkField)).map((value) => (
                   <option key={value} value={value}>
-                    {catalogLabel(bulkField, value, 'cases', t)}
+                    {bulkField === 'status'
+                      ? t(`caseResults.${value}`)
+                      : catalogLabel(bulkField, value, 'cases', t)}
                   </option>
                 ))}
               </select>
@@ -272,10 +270,11 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
               )}
               <th>{isBug ? t('qaWorkItem') : t('qaReference')}</th>
               <th>{t('qaCaseName')}</th>
-              <th>{t('qaStatus')}</th>
+              <th>{t(isBug ? 'qaStatus' : 'caseResult')}</th>
               <th>{isBug ? t('qaModule') : t('qaClassification')}</th>
               <th>{isBug ? t('qaNote') : t('qaAutomation')}</th>
-              <th>{t('qaWorkItem')}</th>
+              {!isBug && <th>{t('storyId')}</th>}
+              <th>{t(isBug ? 'qaWorkItem' : 'bugId')}</th>
               <th />
             </tr>
           </thead>
@@ -298,13 +297,18 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                 )}
                 <td>
                   <button className="qa-open" onClick={() => setSelected(row.id)}>
-                    {(isBug ? azureWorkItemId(row.url) || row.workItemId : row.reference) ||
-                      t('qaMissingReference')}
+                    {(isBug
+                      ? azureWorkItemId(row.url) || row.workItemId
+                      : row.caseId ||
+                        row.reference?.match(/^ATC(?:[_-][a-z]+)*[_-]?\d+/i)?.[0] ||
+                        row.reference) || t('qaMissingReference')}
                   </button>
                 </td>
                 <td>
                   <button className="qa-open qa-case-title" onClick={() => setSelected(row.id)}>
-                    {row.title || t('qaUntitled')}
+                    {row.title
+                      ?.replace(/([a-záéíóúñ])([A-ZÁÉÍÓÚÑ])/g, '$1 $2')
+                      .replaceAll('_', ' ') || t('qaUntitled')}
                   </button>
                 </td>
                 <td>{statusSelect(row)}</td>
@@ -335,19 +339,23 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                   )}
                 </td>
                 <td>
-                  {row.url && validUrl(row.url) ? (
-                    <a
-                      className="text-link"
-                      href={row.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {azureWorkItemId(row.url) || row.workItemId || t('open')}
-                    </a>
+                  {isBug ? (
+                    row.url && <External url={row.url}>{row.workItemId || t('open')}</External>
+                  ) : row.storyUrl ? (
+                    <External url={row.storyUrl}>{row.storyId || t('storyLink')}</External>
                   ) : (
-                    row.workItemId || '—'
+                    row.storyId || '—'
                   )}
                 </td>
+                {!isBug && (
+                  <td>
+                    {row.defect?.url ? (
+                      <External url={row.defect.url}>{row.defect.workItemId || t('open')}</External>
+                    ) : (
+                      row.defect?.workItemId || '—'
+                    )}
+                  </td>
+                )}
                 <td>
                   <IconButton label={t('delete')} onClick={() => setRemove(row.id)}>
                     <Trash2 size={14} />
@@ -357,7 +365,7 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
             ))}
             {!rows.length && (
               <tr>
-                <td colSpan={isBug ? 7 : 8}>{t('qaNoRows')}</td>
+                <td colSpan={isBug ? 7 : 9}>{t('qaNoRows')}</td>
               </tr>
             )}
           </tbody>
@@ -396,9 +404,21 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                 {current.sourceRow ? ` · ${t('qaSourceRow', { row: current.sourceRow })}` : ''}
               </p>
             )}
-            {['reference', 'title', ...(isBug ? ['module'] : []), 'workItemId'].map((field) => (
+            {[
+              'reference',
+              'title',
+              ...(isBug ? ['module', 'workItemId'] : ['caseId', 'storyId']),
+            ].map((field) => (
               <label key={field}>
-                <span>{t(`qaFields.${field}`)}</span>
+                <span>
+                  {t(
+                    field === 'caseId'
+                      ? 'caseShortId'
+                      : field === 'storyId'
+                        ? 'storyId'
+                        : `qaFields.${field}`,
+                  )}
+                </span>
                 <input
                   value={current[field]}
                   maxLength={
@@ -408,7 +428,9 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                         ? 20
                         : field === 'module'
                           ? 300
-                          : 500
+                          : ['caseId', 'storyId'].includes(field)
+                            ? 100
+                            : 500
                   }
                   inputMode={field === 'workItemId' ? 'numeric' : undefined}
                   onChange={(e) => {
@@ -419,12 +441,45 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
               </label>
             ))}
             <label>
-              <span>{t('qaStatus')}</span>
+              <span>{t(isBug ? 'qaStatus' : 'caseResult')}</span>
               {statusSelect(current)}
             </label>
+            {!isBug && (
+              <>
+                <label>
+                  {t('caseDisposition')}
+                  <select
+                    value={caseState(current).disposition}
+                    onChange={(e) => update(current.id, { disposition: e.target.value })}
+                  >
+                    {caseDispositions.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`caseDispositions.${value}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="qa-provenance">
+                  {t('originalState')}: {current.originalStatus ?? current.status}
+                </p>
+                {caseState(current).result === 'passed' &&
+                  relatedBug &&
+                  !['closed', 'cancelled'].includes(relatedBug.state) && (
+                    <p className="qa-warning">{t('reviewRelatedBug')}</p>
+                  )}
+              </>
+            )}
             {['classification', ...(!isBug ? ['automation'] : []), 'note'].map((field) => (
               <label key={field}>
-                <span>{t(`qaFields.${field}`)}</span>
+                <span>
+                  {t(
+                    field === 'caseId'
+                      ? 'caseShortId'
+                      : field === 'storyId'
+                        ? 'storyId'
+                        : `qaFields.${field}`,
+                  )}
+                </span>
                 {field !== 'note' ? (
                   <CatalogSelect
                     field={field}
@@ -451,15 +506,31 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
               </label>
             ))}
             <QALink
-              key={`${current.id}-${current.url}`}
-              url={current.url}
-              onChange={(url) => update(current.id, { url })}
+              key={`${current.id}-${isBug ? current.url : current.storyUrl}`}
+              url={(isBug ? current.url : current.storyUrl) || ''}
+              label={t(isBug ? 'workLink' : 'storyLink')}
+              onChange={(url) =>
+                update(
+                  current.id,
+                  isBug
+                    ? { url }
+                    : { storyUrl: url, storyId: azureWorkItemId(url) || current.storyId || '' },
+                )
+              }
               t={t}
             />
             {current.linkLabel && <p className="qa-provenance">{current.linkLabel}</p>}
             {['bug', 'history'].map((field) => (
               <label key={field}>
-                <span>{t(`qaFields.${field}`)}</span>
+                <span>
+                  {t(
+                    field === 'caseId'
+                      ? 'caseShortId'
+                      : field === 'storyId'
+                        ? 'storyId'
+                        : `qaFields.${field}`,
+                  )}
+                </span>
                 <textarea
                   rows={5}
                   value={current[field]}
@@ -565,8 +636,13 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                     value={current.defect?.id || relatedBug?.key || ''}
                     onChange={(e) => {
                       const bug = availableBugs.find((item) => item.key === e.target.value);
+                      if (!bug) {
+                        update(current.id, { bugKey: '', defect: undefined });
+                        return;
+                      }
                       if (bug)
                         update(current.id, {
+                          bugKey: bug.key,
                           defect: {
                             id: bug.key,
                             url: bug.url,
@@ -620,6 +696,30 @@ export default function QATracker({ block, pages: projectPages = [], onChange, t
                 <p className="qa-provenance">{t('bugUpdateHelp')}</p>
               </>
             )}
+            {!isBug && (
+              <>
+                <ErrorMessage error={shareError} t={t} />
+                <button
+                  className="button secondary"
+                  disabled={sharing || !current.note?.trim() || !relatedBug || !onShareNote}
+                  onClick={async () => {
+                    setSharing(true);
+                    setShareError('');
+                    try {
+                      await onShareNote(block.id, current.id);
+                    } catch (err) {
+                      setShareError(err.message);
+                    } finally {
+                      setSharing(false);
+                    }
+                  }}
+                >
+                  {t('shareCaseNote')}
+                </button>
+                <p className="qa-provenance">{t('shareCaseNoteHelp')}</p>
+                <AuditHistory projectId={projectId} entityId={current.id} type="case" t={t} />
+              </>
+            )}
             <p className="qa-provenance">{t('qaManualState')}</p>
             <button className="button primary" onClick={() => setSelected(null)}>
               {t('close')}
@@ -667,11 +767,11 @@ function SelectionCheckbox({ label, checked, indeterminate = false, disabled = f
   );
 }
 
-function QALink({ url, onChange, t }) {
+function QALink({ url, onChange, t, label }) {
   const [value, setValue] = useState(url);
   return (
     <label>
-      <span>{t('workLink')}</span>
+      <span>{label || t('workLink')}</span>
       <input
         type="url"
         value={value}

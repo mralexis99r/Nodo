@@ -297,8 +297,9 @@ test('version 1 migration preserves projects but invalidates old sessions and re
   let app;
   try {
     app = createTestApp({ databasePath: filename });
+    await app.locals.ready;
     const db = app.locals.db;
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
     assert.equal(db.prepare('SELECT email_verified_at FROM users').get().email_verified_at, null);
     assert.equal(db.prepare('SELECT count(*) AS total FROM sessions').get().total, 0);
     assert.equal(db.prepare('SELECT title FROM projects').get().title, 'Preserved');
@@ -315,6 +316,7 @@ test('version 1 migration preserves projects but invalidates old sessions and re
     app.locals.db.close();
     app = null;
     app = createTestApp({ databasePath: filename });
+    await app.locals.ready;
     assert.equal(app.locals.db.prepare('SELECT title FROM projects').get().title, 'Preserved');
   } finally {
     app?.locals.db.close();

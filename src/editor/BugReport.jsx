@@ -2,51 +2,65 @@ import { useState } from 'react';
 import { Bug, Plus } from 'lucide-react';
 import { bugReport } from '../../shared/bugs';
 import { azureWorkItemId } from '../../shared/work-links';
-import { qaStatuses } from '../../shared/qa';
+import { bugStates, bugStateFromLegacy, legacyBugState, caseState } from '../../shared/qa-model';
 import { ErrorMessage, External, Modal } from '../ui';
+import AuditHistory from './AuditHistory';
 
 export default function BugReport({
   block,
   pages,
   currentPage,
+  projectId,
   t,
   onChange,
   onUpdateBug,
   onNavigate,
 }) {
   const bugs = bugReport(pages, block.scope, currentPage.id);
-  const [selected, setSelected] = useState(null);
-  const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState(null),
+    [input, setInput] = useState(null);
+  const [query, setQuery] = useState(''),
+    [filter, setFilter] = useState('unresolved'),
+    [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const [input, setInput] = useState(null);
-  const filtered = bugs.filter((bug) =>
-    [
-      bug.title,
-      bug.workItemId,
-      bug.status,
-      ...bug.cases.map((row) => `${row.title} ${row.reference}`),
-    ]
-      .join(' ')
-      .toLocaleLowerCase()
-      .includes(query.toLocaleLowerCase()),
+  const stateOf = (bug) => bug.state || bugStateFromLegacy(bug.status);
+  const filtered = bugs.filter(
+    (bug) =>
+      (filter === 'all' || filter === 'unresolved'
+        ? filter === 'all' || !['closed', 'cancelled'].includes(stateOf(bug))
+        : stateOf(bug) === filter) &&
+      [
+        bug.title,
+        bug.workItemId,
+        ...bug.cases.map((row) => `${row.reference} ${row.title} ${row.pageTitle}`),
+      ]
+        .join(' ')
+        .toLocaleLowerCase()
+        .includes(query.toLocaleLowerCase()),
   );
-  const totalPages = Math.max(1, Math.ceil(filtered.length / 10));
-  const current = Math.min(page, totalPages);
+  const pagesCount = Math.max(1, Math.ceil(filtered.length / 10)),
+    current = Math.min(page, pagesCount);
   function open(bug) {
     setSelected(bug);
-    setInput({ title: bug.title, status: bug.status, note: bug.note, history: bug.history });
     setError('');
+    setInput({
+      title: bug.title,
+      state: stateOf(bug),
+      note: bug.note || '',
+      history: bug.history || '',
+      workItemId: bug.workItemId || '',
+      url: bug.url || '',
+    });
   }
   return (
     <div className="bug-report">
       <div className="block-heading">
         <Bug size={18} />
         <input
-          value={block.title}
-          maxLength={120}
           aria-label={t('bugReport')}
+          maxLength={120}
+          value={block.title}
           onChange={(e) => onChange({ title: e.target.value })}
         />
       </div>
@@ -60,6 +74,25 @@ export default function BugReport({
           >
             <option value="page">{t('reportPage')}</option>
             <option value="project">{t('reportProject')}</option>
+          </select>
+        </label>
+        <label>
+          {t('bugFilter')}
+          <select
+            aria-label={t('bugFilter')}
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="unresolved">{t('bugUnresolved')}</option>
+            <option value="all">{t('bugAll')}</option>
+            {bugStates.map((state) => (
+              <option key={state} value={state}>
+                {t(`bugStates.${state}`)}
+              </option>
+            ))}
           </select>
         </label>
         <label>
@@ -86,9 +119,21 @@ export default function BugReport({
                 {bug.title}
               </strong>
             </button>
-            <span className="qa-bug-label">{bug.status}</span>
+            {bug.requiresReview && <p className="qa-warning">{t('bugSourceConflict')}</p>}
+            <span className="qa-bug-label">{t(`bugStates.${stateOf(bug)}`)}</span>
             {bug.url && <External url={bug.url}>{bug.workItemId || t('workLink')}</External>}
-            <p>{t('linkedCases', { count: bug.cases.length })}</p>
+            <p>
+              {t('linkedCases', { count: bug.cases.length })} /{' '}
+              {[...new Set(bug.cases.map((row) => row.pageTitle))].join(', ')}
+            </p>
+            <p>
+              {t('qaNextAction')}: {t(`bugActions.${stateOf(bug)}`)}
+            </p>
+            {bug.updatedAt && (
+              <p>
+                {t('qaLastUpdated')}: {new Date(bug.updatedAt).toLocaleString()}
+              </p>
+            )}
             <details>
               <summary>{t('viewLinkedCases')}</summary>
               {bug.cases.map((row) => (
@@ -96,7 +141,7 @@ export default function BugReport({
                   <button className="text-link" onClick={() => onNavigate(row.pageId)}>
                     {row.reference || row.title}
                   </button>{' '}
-                  / {row.status} / {row.pageTitle}
+                  / {t(`caseResults.${caseState(row).result}`)} / {row.pageTitle}
                 </p>
               ))}
             </details>
@@ -105,24 +150,19 @@ export default function BugReport({
       </div>
       {!filtered.length && <p>{t('noBugs')}</p>}
       <div className="task-table-footer">
-        <button
-          disabled={(block.rows?.length || 0) >= 500}
-          onClick={() =>
-            open({ key: null, title: '', status: 'BUG', note: '', history: '', cases: [] })
-          }
-        >
+        <button onClick={() => open({ key: null, title: '', state: 'active', cases: [] })}>
           <Plus size={15} />
           {t('qaAddBug')}
         </button>
-        {totalPages > 1 && (
+        {pagesCount > 1 && (
           <div className="table-pagination">
             <button disabled={current === 1} onClick={() => setPage(current - 1)}>
               {t('previous')}
             </button>
             <span>
-              {current} / {totalPages}
+              {current} / {pagesCount}
             </span>
-            <button disabled={current === totalPages} onClick={() => setPage(current + 1)}>
+            <button disabled={current === pagesCount} onClick={() => setPage(current + 1)}>
               {t('next')}
             </button>
           </div>
@@ -145,8 +185,7 @@ export default function BugReport({
                         id: crypto.randomUUID(),
                         reference: '',
                         ...input,
-                        url: input.url || '',
-                        workItemId: azureWorkItemId(input.url),
+                        status: legacyBugState(input.state),
                         classification: '',
                         automation: '',
                         bug: '',
@@ -162,6 +201,18 @@ export default function BugReport({
             }}
           >
             <ErrorMessage error={error} t={t} />
+            {selected.requiresReview && (
+              <div className="qa-warning">
+                <p>{t('bugSourceConflict')}</p>
+                {selected.sourceConflicts.map((source, index) => (
+                  <p key={index}>
+                    {source.page} / {source.status}
+                    <br />
+                    {source.note}
+                  </p>
+                ))}
+              </div>
+            )}
             <label>
               {t('qaFields.title')}
               <input
@@ -171,34 +222,58 @@ export default function BugReport({
                 onChange={(e) => setInput({ ...input, title: e.target.value })}
               />
             </label>
-            {!selected.key && (
-              <label>
-                {t('workLink')}
-                <input
-                  type="url"
-                  pattern="https?://.*"
-                  maxLength={2048}
-                  value={input.url || ''}
-                  onChange={(e) => setInput({ ...input, url: e.target.value })}
-                />
-              </label>
-            )}
             <label>
-              {t('qaStatus')}
+              {t('bugId')}
+              <input
+                maxLength={20}
+                inputMode="numeric"
+                value={input.workItemId}
+                onChange={(e) => {
+                  if (/^\d*$/.test(e.target.value))
+                    setInput({ ...input, workItemId: e.target.value });
+                }}
+              />
+            </label>
+            <label>
+              {t('workLink')}
+              <input
+                type="url"
+                pattern="https?://.*"
+                maxLength={2048}
+                value={input.url}
+                onChange={(e) =>
+                  setInput({
+                    ...input,
+                    url: e.target.value,
+                    workItemId: azureWorkItemId(e.target.value) || input.workItemId,
+                  })
+                }
+              />
+            </label>
+            <label>
+              {t('bugState')}
               <select
-                value={input.status}
-                onChange={(e) => setInput({ ...input, status: e.target.value })}
+                aria-label={t('bugState')}
+                value={input.state}
+                onChange={(e) => setInput({ ...input, state: e.target.value })}
               >
-                {qaStatuses.map((value) => (
-                  <option key={value}>{value}</option>
+                {bugStates.map((state) => (
+                  <option key={state} value={state}>
+                    {t(`bugStates.${state}`)}
+                  </option>
                 ))}
               </select>
             </label>
+            {['closed', 'fixed'].includes(input.state) &&
+              selected.cases.some(
+                (row) =>
+                  caseState(row).disposition === 'active' && caseState(row).result !== 'passed',
+              ) && <p className="qa-warning">{t('bugPendingCasesWarning')}</p>}
             <label>
               {t('qaFields.note')}
               <textarea
-                maxLength={2000}
                 rows={4}
+                maxLength={2000}
                 value={input.note}
                 onChange={(e) => setInput({ ...input, note: e.target.value })}
               />
@@ -206,19 +281,22 @@ export default function BugReport({
             <label>
               {t('qaFields.history')}
               <textarea
-                maxLength={20000}
                 rows={4}
+                maxLength={20000}
                 value={input.history}
                 onChange={(e) => setInput({ ...input, history: e.target.value })}
               />
             </label>
+            {selected.id && (
+              <AuditHistory projectId={projectId} entityId={selected.id} type="bug" t={t} />
+            )}
             <p>{t('bugUpdateHelp')}</p>
             <div className="modal-actions">
               <button
                 type="button"
                 className="button secondary"
-                onClick={() => setInput(null)}
                 disabled={busy}
+                onClick={() => setInput(null)}
               >
                 {t('cancel')}
               </button>

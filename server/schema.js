@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { qaStatuses } from '../shared/qa.js';
 import { workAreas, workTypes } from '../shared/catalogs.js';
 import { normalizeWorkItem } from '../shared/work-links.js';
+import { caseResults, caseDispositions, bugStates } from '../shared/qa-model.js';
 
 export const icons = [
   'layers',
@@ -103,6 +104,15 @@ export const qaRowSchema = z
     reference: z.string().max(500).default(''),
     title: z.string().max(1000).default(''),
     status: z.union([z.literal(''), z.enum(qaStatuses)]).default('PENDIENTE'),
+    result: z.enum(caseResults).optional(),
+    disposition: z.enum(caseDispositions).optional(),
+    originalStatus: z.string().max(200).optional(),
+    caseId: z.string().max(100).optional(),
+    storyId: z.string().max(100).optional(),
+    storyUrl: z.union([z.literal(''), safeUrl]).optional(),
+    bugKey: z.string().max(2500).optional(),
+    bugVersion: z.number().int().positive().optional(),
+    state: z.enum(bugStates).optional(),
     classification: z.string().max(200).default(''),
     automation: z.string().max(200).default(''),
     bug: z.string().max(10000).default(''),

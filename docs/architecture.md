@@ -47,14 +47,14 @@ erDiagram
   }
 ```
 
-Cada página almacena bloques estructurados como JSON validado por Zod. Los bloques tienen ID propio y un tipo: `text`, `table`, `report` o `link`. Las filas de una tabla tienen ID, título, estado, prioridad y URL. El texto enriquecido utiliza JSON de Tiptap, sin insertar HTML arbitrario.
+Cada página almacena bloques estructurados como JSON validado por Zod. Los bloques tienen ID propio y un tipo: `text`, `table`, `report`, `link`, `qa`, `bug-report` o `chart`. Las filas de una tabla tienen ID, título, estado, prioridad y URL. El texto enriquecido utiliza JSON de Tiptap, sin insertar HTML arbitrario. Los bugs se guardan una sola vez en `project_bugs`; casos y bloques apuntan a su identidad interna. `audit_events` conserva cambios de campos principales y copias de los bloques anteriores a la migración. Consulta el [modelo QA y sus fórmulas](release-1.0.0.2.md).
 
 Los estados internos son `todo`, `progress`, `blocked` y `done`. Son independientes de las traducciones de interfaz.
 
 ## Cálculo del avance
 
 1. Se consideran las páginas activas del proyecto.
-2. Si alguna contiene tareas, se cuentan las tareas de todas las tablas activas. Una tarea sin título también cuenta hasta que se elimine.
+2. Si alguna contiene tareas o casos QA, se cuentan las unidades de todas las tablas y casos activos. Una tarea sin título también cuenta hasta que se elimine. Los casos aprobados o con cierre administrativo, cancelación o exclusión cuentan como trabajo resuelto; ese avance no es aprobación funcional.
 3. Si no hay tareas, se utilizan los estados de las páginas.
 4. Avance = unidades completadas / unidades totales, redondeado a un porcentaje entero.
 5. Un bloqueo tiene prioridad; después se consideran completado, en curso y pendiente.
@@ -105,7 +105,7 @@ Los límites técnicos iniciales son 1 MB por solicitud, 100 bloques por página
 
 La capa de almacenamiento utiliza consultas asíncronas con parámetros. En SQLite, las operaciones se serializan para impedir que una solicitud interfiera en la transacción de otra. En PostgreSQL se utiliza un pool pequeño y una conexión exclusiva por transacción. Las consultas remotas validan TLS; la verificación de correo toma un bloqueo de fila por usuario. El esquema PostgreSQL registra su versión en `schema_migrations` y la inicialización utiliza un bloqueo asesor para coordinar instancias.
 
-El esquema local usa `PRAGMA user_version = 2`. La migración desde la versión 1 añade `users.email_verified_at` y la tabla `email_verifications`, elimina las sesiones previas y conserva usuarios y proyectos. Las cuentas existentes deben verificar su correo al volver a entrar. El importador a PostgreSQL conserva el contenido, rechaza destinos con usuarios y no copia sesiones ni códigos pendientes.
+El esquema local usa `PRAGMA user_version = 4`; PostgreSQL usa la versión 3. Las migraciones previas incorporaron verificación de correo y traducciones de nombres de página. La versión actual añade registros canónicos de bugs y auditoría con copias originales de bloques QA. El importador a PostgreSQL conserva contenido, bugs y auditoría, rechaza destinos con usuarios y no copia sesiones ni códigos pendientes.
 
 ## Referencias técnicas
 

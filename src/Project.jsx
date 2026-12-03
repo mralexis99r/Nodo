@@ -178,10 +178,20 @@ export default function Project({
         </span>
         <div className="project-meta-progress" title={t('statusHint')}>
           <Progress value={summary.progress} color={project.color} />
-          <strong>{summary.progress}%</strong>
+          <strong>
+            {summary.progress}% <small>{t('qaResolved')}</small>
+          </strong>
         </div>
       </div>
-      {summary.qa && <QASummary summary={summary.qa} t={t} />}
+      {summary.qa && (
+        <QASummary
+          summary={summary.qa}
+          pages={project.pages}
+          locale={locale}
+          onNavigate={(id) => run(() => navigate(`project/${projectId}/${id}`))}
+          t={t}
+        />
+      )}
       {translationError && (
         <p role="status" className="qa-warning">
           {t('translationUnavailable')}
@@ -224,6 +234,7 @@ export default function Project({
         <section role="tabpanel" id="page-panel" aria-labelledby={`tab-${page.id}`}>
           <Editor
             projectPages={project.pages}
+            projectId={projectId}
             key={`${page.id}-${editorEpoch}`}
             initial={page}
             t={t}
@@ -236,9 +247,16 @@ export default function Project({
                 method: 'PUT',
                 body: { key: bug.key, revision: bug.revision, ...input },
               });
-              saveGuard.current = null;
               setData(result);
-              setEditorEpoch((value) => value + 1);
+              invalidate();
+            }}
+            onShareNote={async (blockId, rowId) => {
+              if (saveGuard.current) await saveGuard.current();
+              const result = await api(`/projects/${projectId}/bugs/share-note`, {
+                method: 'POST',
+                body: { pageId: page.id, blockId, rowId },
+              });
+              setData(result);
               invalidate();
             }}
             color={project.color}

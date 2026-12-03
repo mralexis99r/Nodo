@@ -1,4 +1,5 @@
 import { bugReport } from './bugs.js';
+import { caseMetrics, caseState, caseWorkStatus } from './qa-model.js';
 
 export const qaStatuses = [
   'PENDIENTE',
@@ -76,20 +77,24 @@ export function summarizeQA(pages) {
   if (!blocks.length) return null;
   const cases = blocks.filter((block) => block.kind === 'cases').flatMap((block) => block.rows);
   const bugs = bugReport(pages);
-  const count = (category) => cases.filter((row) => qaCategory(row.status) === category).length;
+  const metrics = caseMetrics(cases);
   return {
     total: cases.length,
-    passed: cases.filter((row) => row.status === 'PASS').length,
-    corrected: cases.filter((row) => row.status === 'CORREGIDO').length,
-    closed: count('closed'),
-    pending: count('pending'),
-    affected: count('bug'),
-    blocked: count('blocked'),
+    ...metrics,
+    passed: metrics.passed,
+    corrected: metrics.retest,
+    closed: cases.filter((row) => caseState(row).disposition !== 'active').length,
+    pending: metrics.notRun + metrics.running + metrics.review,
+    affected: metrics.failed,
     missingReference: cases.filter((row) => !row.reference.trim()).length,
     bugs: bugs.length,
-    openBugs: bugs.filter((row) => row.status === 'BUG').length,
+    openBugs: bugs.filter((row) => (row.state ? row.state === 'active' : row.status === 'BUG'))
+      .length,
+    retestBugs: bugs.filter((row) => row.state === 'ready_retest').length,
     unconfirmedBugs: bugs.filter((row) =>
-      ['POR CONFIRMAR', 'POSIBLE BUG', 'PENDIENTE', 'ACTIVE', 'EN VALIDACIÓN'].includes(row.status),
+      row.state
+        ? row.state === 'unconfirmed'
+        : ['POR CONFIRMAR', 'POSIBLE BUG', 'PENDIENTE', 'ACTIVE'].includes(row.status),
     ).length,
   };
 }
@@ -100,7 +105,7 @@ export function workUnits(pages) {
       block.type === 'table'
         ? block.rows
         : block.type === 'qa' && block.kind === 'cases'
-          ? block.rows.map((row) => ({ ...row, status: qaWorkStatus(row.status) }))
+          ? block.rows.map((row) => ({ ...row, status: caseWorkStatus(row) }))
           : [],
     ),
   );

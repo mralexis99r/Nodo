@@ -23,6 +23,7 @@ import {
   pageSchema,
   verificationSchema,
   importProjectSchema,
+  safeUrl,
 } from './schema.js';
 import { sampleProject } from './sample.js';
 import { createVerificationMailer } from './mailer.js';
@@ -30,9 +31,11 @@ import { createEmailVerification } from './email-verification.js';
 import { validQACatalogEdits } from '../shared/catalogs.js';
 import { completeReferenceNames } from '../shared/qa.js';
 import { normalizeWorkItemBlocks } from '../shared/work-links.js';
-import { bugReport, applyBugUpdate, connectedBugPages } from '../shared/bugs.js';
+import { bugReport } from '../shared/bugs.js';
 import { qaStatuses } from '../shared/qa.js';
 import { translateTitle } from './title-translation.js';
+import { qaRepository } from './qa-repository.js';
+import { bugStates } from '../shared/qa-model.js';
 import { clonePageBlocks } from '../shared/clone-pages.js';
 
 const scrypt = promisify(scryptCallback);
@@ -84,9 +87,10 @@ export function createApp({
   const db = selected.store;
   app.locals.db = selected.debugDb;
   app.locals.store = db;
-  app.locals.ready = db.ready;
+  const qa = qaRepository(db);
+  app.locals.ready = db.ready.then(() => qa.initialize());
   app.use(async (_req, _res, next) => {
-    await db.ready;
+    await app.locals.ready;
     next();
   });
   const emailVerification = createEmailVerification({
@@ -258,16 +262,17 @@ export function createApp({
         `SELECT * FROM projects WHERE id = ? AND user_id = ? ${includeTrash ? '' : 'AND deleted_at IS NULL'}`,
       )
       .get(id, userId);
-  const getPages = async (projectId) =>
-    connectedBugPages(
-      (
-        await db
-          .prepare(
-            'SELECT * FROM pages WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, created_at',
-          )
-          .all(projectId)
-      ).map(parsePage),
-    );
+  const getPages = async (projectId) => {
+    await qa.ensure(projectId);
+    const pages = (
+      await db
+        .prepare(
+          'SELECT * FROM pages WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, created_at',
+        )
+        .all(projectId)
+    ).map(parsePage);
+    return qa.hydrate(projectId, pages);
+  };
   const getPage = async (id, userId, includeTrash = false) =>
     await db
       .prepare(
@@ -276,46 +281,86 @@ export function createApp({
       .get(id, userId);
   const touch = async (id) =>
     await db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(now(), id);
-  async function saveBugMembers(projectId, pages, bug, patch) {
-    const changed = applyBugUpdate(pages, bug, patch);
-    for (const page of changed) {
-      const original = pages.find((item) => item.id === page.id);
-      if (JSON.stringify(page.blocks) === JSON.stringify(original.blocks)) continue;
-      const result = await db
-        .prepare(
-          'UPDATE pages SET blocks = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
-        )
-        .run(JSON.stringify(page.blocks), now(), page.id, page.version);
-      if (!result.changes) throw Object.assign(new Error('VERSION_CONFLICT'), { status: 409 });
-    }
-    await touch(projectId);
-  }
   app.put('/api/projects/:id/bugs', async (req, res) => {
     if (!(await getProject(req.params.id, req.user.id)))
       return res.status(404).json({ error: 'NOT_FOUND' });
     const input = z
       .object({
-        key: z.string().min(1).max(500),
+        key: z.string().min(1).max(2500),
         revision: z.string().max(200000),
         title: z.string().trim().min(1).max(1000),
-        status: z.enum(qaStatuses),
+        status: z.enum(qaStatuses).optional(),
+        state: z.enum(bugStates).optional(),
+        workItemId: z
+          .string()
+          .regex(/^\d{1,20}$|^$/)
+          .optional(),
+        url: z.union([z.literal(''), safeUrl]).optional(),
         note: z.string().max(2000),
         history: z.string().max(20000),
       })
       .parse(req.body);
     await db.transaction(async () => {
       await db.lockUser(req.user.id);
+      await qa.ensure(req.params.id);
+      await qa.update(req.params.id, input.key, input.revision, input, req.user.id);
+      await touch(req.params.id);
+    });
+    res.json({
+      ...(await getProject(req.params.id, req.user.id)),
+      pages: await getPages(req.params.id),
+    });
+  });
+  app.get('/api/projects/:id/history', async (req, res) => {
+    if (!(await getProject(req.params.id, req.user.id)))
+      return res.status(404).json({ error: 'NOT_FOUND' });
+    const query = z
+      .object({
+        type: z.enum(['case', 'bug']),
+        id: z.uuid(),
+        offset: z.coerce.number().int().min(0).max(100000).default(0),
+      })
+      .parse(req.query);
+    const rows = await db
+      .prepare(
+        'SELECT e.*, u.name AS author FROM audit_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.project_id = ? AND e.entity_type = ? AND e.entity_id = ? ORDER BY e.created_at DESC, e.id DESC LIMIT 50 OFFSET ?',
+      )
+      .all(req.params.id, query.type, query.id, query.offset);
+    res.json({
+      items: rows.map((row) => ({
+        id: row.id,
+        author: row.author,
+        action: row.action,
+        previous: JSON.parse(row.previous_value),
+        next: JSON.parse(row.next_value),
+        createdAt: row.created_at,
+      })),
+    });
+  });
+  app.post('/api/projects/:id/bugs/share-note', async (req, res) => {
+    if (!(await getProject(req.params.id, req.user.id)))
+      return res.status(404).json({ error: 'NOT_FOUND' });
+    const input = z
+      .object({ pageId: z.uuid(), blockId: z.uuid(), rowId: z.uuid() })
+      .parse(req.body);
+    await db.transaction(async () => {
+      await db.lockUser(req.user.id);
       const pages = await getPages(req.params.id);
-      const bug = bugReport(pages).find((item) => item.key === input.key);
-      if (!bug) throw Object.assign(new Error('NOT_FOUND'), { status: 404 });
-      if (bug.revision !== input.revision)
-        throw Object.assign(new Error('VERSION_CONFLICT'), { status: 409 });
-      await saveBugMembers(req.params.id, pages, bug, {
-        title: input.title,
-        status: input.status,
-        note: input.note,
-        history: input.history,
-      });
+      const block = pages
+        .find((page) => page.id === input.pageId)
+        ?.blocks.find(
+          (item) => item.id === input.blockId && item.type === 'qa' && item.kind === 'cases',
+        );
+      const row = block?.rows.find((item) => item.id === input.rowId);
+      const bug = row && bugReport(pages).find((item) => item.key === row.bugKey);
+      if (!row || !bug) throw Object.assign(new Error('NOT_FOUND'), { status: 404 });
+      if (!row.note?.trim()) throw Object.assign(new Error('EMPTY_CASE_NOTE'), { status: 400 });
+      const shared = `${row.caseId || row.reference || row.title}: ${row.note}`;
+      if (bug.note.endsWith(shared)) return;
+      const note = [bug.note, shared].filter(Boolean).join('\n\n');
+      if (note.length > 2000) throw Object.assign(new Error('CONTENT_TOO_LARGE'), { status: 413 });
+      await qa.update(req.params.id, bug.key, bug.revision, { note }, req.user.id);
+      await touch(req.params.id);
     });
     res.json({
       ...(await getProject(req.params.id, req.user.id)),
@@ -325,24 +370,31 @@ export function createApp({
   async function insertPage(projectId, input, position = 0) {
     const id = randomUUID(),
       date = now();
-    await db
-      .prepare(
-        'INSERT INTO pages (id, project_id, title, icon, status, blocks, position, created_at, updated_at, title_language, title_translations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(
-        id,
-        projectId,
-        input.title,
-        input.icon,
-        input.status,
-        JSON.stringify(input.blocks),
-        position,
-        date,
-        date,
-        input.titleLanguage || input.title_language || 'es',
-        JSON.stringify(input.titleTranslations || {}),
-      );
-    return parsePage(await db.prepare('SELECT * FROM pages WHERE id = ?').get(id));
+    return db.transaction(async () => {
+      await qa.ensure(projectId);
+      const owner = await db.prepare('SELECT user_id FROM projects WHERE id = ?').get(projectId);
+      await db.lockUser(owner.user_id);
+      await db
+        .prepare(
+          'INSERT INTO pages (id, project_id, title, icon, status, blocks, position, created_at, updated_at, title_language, title_translations) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          id,
+          projectId,
+          input.title,
+          input.icon,
+          input.status,
+          JSON.stringify(input.blocks),
+          position,
+          date,
+          date,
+          input.titleLanguage || input.title_language || 'es',
+          JSON.stringify(input.titleTranslations || {}),
+        );
+      const blocks = await qa.writeBlocks(projectId, id, input.blocks, [], owner.user_id);
+      await db.prepare('UPDATE pages SET blocks = ? WHERE id = ?').run(JSON.stringify(blocks), id);
+      return (await getPages(projectId)).find((page) => page.id === id);
+    });
   }
   async function insertProject(userId, input, id = randomUUID()) {
     const date = now();
@@ -556,6 +608,7 @@ export function createApp({
         ...project,
         title: `${project.title.slice(0, 110)} (${req.user.language === 'es' ? 'copia' : 'copy'})`,
       });
+      await qa.copyProject(project.id, projectId, req.user.id);
       for (const [index, page] of clonePageBlocks(
         await getPages(project.id),
         randomUUID,
@@ -657,12 +710,19 @@ export function createApp({
     if (!page) return res.status(404).json({ error: 'NOT_FOUND' });
     const input = pageSchema.extend({ version: z.number().int().positive() }).parse(req.body);
     input.blocks = completeReferenceNames(input.blocks, JSON.parse(page.blocks));
-    if (!validQACatalogEdits(input.blocks, JSON.parse(page.blocks)))
+    const previousPage = (await getPages(page.project_id)).find((item) => item.id === page.id);
+    if (!validQACatalogEdits(input.blocks, previousPage.blocks))
       return res.status(400).json({ error: 'INVALID_CATALOG_VALUE' });
     await db.transaction(async () => {
       await db.lockUser(req.user.id);
-      const pages = await getPages(page.project_id);
-      const oldBugs = bugReport(pages);
+      await qa.ensure(page.project_id);
+      input.blocks = await qa.writeBlocks(
+        page.project_id,
+        page.id,
+        input.blocks,
+        JSON.parse(page.blocks),
+        req.user.id,
+      );
       const renamed = input.title !== page.title;
       const result = await db
         .prepare(
@@ -680,33 +740,6 @@ export function createApp({
           input.version,
         );
       if (!result.changes) throw Object.assign(new Error('VERSION_CONFLICT'), { status: 409 });
-      for (const block of input.blocks.filter(
-        (b) => b.type === 'bug-report' || (b.type === 'qa' && b.kind === 'bugs'),
-      )) {
-        for (const row of block.rows) {
-          const old = pages
-            .find((p) => p.id === page.id)
-            ?.blocks.find((b) => b.id === block.id)
-            ?.rows?.find((r) => r.id === row.id);
-          if (
-            !old ||
-            ['title', 'status', 'note', 'history'].every((field) => row[field] === old[field])
-          )
-            continue;
-          const bug = oldBugs.find((b) =>
-            b.members.some(
-              (m) => m.rowId === row.id && m.pageId === page.id && m.blockId === block.id,
-            ),
-          );
-          if (bug)
-            await saveBugMembers(page.project_id, await getPages(page.project_id), bug, {
-              title: row.title,
-              status: row.status || 'BUG',
-              note: row.note,
-              history: row.history,
-            });
-        }
-      }
       await touch(page.project_id);
     });
     res.json((await getPages(page.project_id)).find((item) => item.id === page.id));
@@ -775,6 +808,10 @@ export function createApp({
         'VERIFICATION_ATTEMPTS_EXCEEDED',
         'VERSION_CONFLICT',
         'NOT_FOUND',
+        'BUG_LINK_MISMATCH',
+        'DUPLICATE_BUG',
+        'EMPTY_CASE_NOTE',
+        'CONTENT_TOO_LARGE',
       ].includes(error.message)
     )
       return res.status(error.status).json({ error: error.message, ...error.details });

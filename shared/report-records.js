@@ -1,4 +1,4 @@
-import { qaCategory, qaWorkStatus } from './qa.js';
+import { caseState, caseWorkStatus } from './qa-model.js';
 
 export function progressRecords(pages) {
   const records = pages.flatMap((page) =>
@@ -11,9 +11,9 @@ export function progressRecords(pages) {
             blockId: block.id,
             bucket:
               block.type === 'qa'
-                ? qaCategory(row.status) === 'bug'
+                ? caseState(row).result === 'failed' && caseState(row).disposition === 'active'
                   ? 'failed'
-                  : qaWorkStatus(row.status)
+                  : caseWorkStatus(row)
                 : row.status,
           }))
         : [],

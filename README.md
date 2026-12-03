@@ -25,7 +25,9 @@ Copy-Item .env.example .env
 
 `APP_ORIGIN` debe coincidir exactamente con el origen que abres en el navegador, incluyendo protocolo y puerto. Por defecto es `http://127.0.0.1:5173`.
 
-## Incluido en la versión 0.1
+## Incluido
+
+La entrega 1.0.0.2 añade bugs con registro único, estados e IDs separados y métricas QA de ejecución, aprobación y trabajo resuelto. Consulta las [notas de versión](docs/release-1.0.0.2.md) y el [backlog del feedback](docs/feedback-backlog.md).
 
 - Registro, acceso y cierre de sesión con cuentas independientes.
 - Verificación obligatoria por correo: código de seis dígitos, caducidad de 10 minutos y un solo uso; reenvíos con límites y anulación del código anterior.
@@ -45,7 +47,7 @@ Copy-Item .env.example .env
 - Duplicación, eliminación y cambio de orden de bloques.
 - Búsqueda, filtros, favoritos y paginación de proyectos.
 - Perfil con avatar de icono; temas claro, oscuro y del sistema.
-- Interfaz en español e inglés. El idioma no traduce el contenido escrito por el usuario.
+- Interfaz en español e inglés y nombres de páginas traducibles; el contenido de notas y casos conserva su idioma original. Consulta la [configuración de traducciones](docs/release-1.0.0.1.md).
 - Diseño adaptable, navegación por teclado y diálogos con control de foco.
 
 Las vistas previas de enlaces son tarjetas locales con proveedor, título y URL. **No existe todavía sincronización con las APIs de Figma, Jira o Azure DevOps**, ni extracción remota de miniaturas o estados. Puedes pegar el enlace de un WI y administrar su estado dentro de Nodo.

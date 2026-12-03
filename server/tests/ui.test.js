@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { pageSchema } from '../schema.js';
 import { randomUUID } from 'node:crypto';
 import { translate } from '../../src/i18n.js';
+import { legacyBugState } from '../../shared/qa-model.js';
 import { bugReport, applyBugUpdate } from '../../shared/bugs.js';
 
 test('project UI translates page names, opens progress details, preserves steps and edits linked bugs', async () => {
@@ -108,9 +109,10 @@ test('project UI translates page names, opens progress details, preserves steps 
         };
       if (url.endsWith('/bugs')) {
         updatedBug = JSON.parse(options.body);
-        data.pages = applyBugUpdate(data.pages, bugReport(data.pages)[0], updatedBug).map(
-          (page) => ({ ...page, version: page.version + 1 }),
-        );
+        data.pages = applyBugUpdate(data.pages, bugReport(data.pages)[0], {
+          ...updatedBug,
+          status: legacyBugState(updatedBug.state),
+        }).map((page) => ({ ...page, version: page.version + 1 }));
       }
       return { ok: true, status: 200, json: async () => payload };
     };
@@ -129,12 +131,17 @@ test('project UI translates page names, opens progress details, preserves steps 
     };
     await act(async () => root.render(React.createElement(Project, props)));
     assert.equal(document.querySelector('input[aria-label="Page name"]').value, 'My cases');
+    const cards = [...document.querySelectorAll('.qa-metric-card')];
+    assert.equal(cards.length, 3);
+    assert.match(cards[0].textContent, /100%.*1 \/ 1/);
+    assert.match(cards[1].textContent, /0%.*0 \/ 1/);
+    assert.match(cards[2].textContent, /0%.*0 \/ 1/);
     const button = (text) =>
       [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text);
     await act(async () => document.querySelector('button[aria-label="Failed or bugs: 1"]').click());
     assert.match(document.querySelector('dialog').textContent, /ATC_FT001_Login/);
     await act(async () => document.querySelector('dialog button[aria-label="Close"]').click());
-    await act(async () => button('ATC_FT001_Login').click());
+    await act(async () => button('ATC_FT001').click());
     assert.match(document.querySelector('dialog').textContent, /Test steps/);
     assert.equal(
       [...document.querySelectorAll('dialog textarea')].some(
@@ -143,10 +150,15 @@ test('project UI translates page names, opens progress details, preserves steps 
       true,
     );
     await act(async () => document.querySelector('dialog button[aria-label="Close"]').click());
-    await act(async () => button('#42 Login').click());
-    const status = document.querySelector('dialog select');
+    const bugFilter = document.querySelector('select[aria-label="Filter bugs"]');
     await act(async () => {
-      status.value = 'CERRADO';
+      bugFilter.value = 'all';
+      bugFilter.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    });
+    await act(async () => button('#42 Login').click());
+    const status = document.querySelector('dialog select[aria-label="Bug state"]');
+    await act(async () => {
+      status.value = 'closed';
       status.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     });
     await act(async () =>
@@ -154,9 +166,11 @@ test('project UI translates page names, opens progress details, preserves steps 
         .querySelector('dialog form')
         .dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })),
     );
-    assert.equal(updatedBug.status, 'CERRADO');
+    assert.equal(updatedBug.state, 'closed');
     assert.equal(data.pages[0].blocks[1].rows[0].status, 'FAIL');
     assert.equal(data.pages[0].blocks[1].rows[0].defect.status, 'CERRADO');
+    assert.equal(document.querySelector('select[aria-label="Filter bugs"]').value, 'all');
+    assert.ok(button('#42 Login'));
     await act(async () =>
       root.render(
         React.createElement(Project, {

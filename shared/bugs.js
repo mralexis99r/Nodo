@@ -14,6 +14,21 @@ export function externalBugKey(row) {
 }
 
 export function bugReport(pages, scope = 'project', pageId) {
+  if (pages.some((page) => Array.isArray(page.bugRecords))) {
+    const records = new Map(
+      pages.flatMap((page) => page.bugRecords || []).map((bug) => [bug.key, bug]),
+    );
+    const legacyPages = pages.filter((page) => !Array.isArray(page.bugRecords));
+    if (legacyPages.length)
+      for (const bug of bugReport(legacyPages))
+        if (!records.has(bug.key)) records.set(bug.key, bug);
+    return [...records.values()].filter(
+      (bug) =>
+        scope !== 'page' ||
+        bug.originPageId === pageId ||
+        bug.members.some((member) => member.pageId === pageId),
+    );
+  }
   const entries = pages.flatMap((page) =>
     page.blocks.flatMap((block) =>
       (block.type === 'qa' && block.kind !== 'references') || block.type === 'bug-report'

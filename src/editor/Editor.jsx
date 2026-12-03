@@ -44,6 +44,8 @@ const blankDocument = () => ({ type: 'doc', content: [{ type: 'paragraph' }] });
 
 export default function Editor({
   projectPages,
+  projectId,
+  onShareNote,
   locale,
   onNavigate,
   onUpdateBug,
@@ -67,6 +69,17 @@ export default function Editor({
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null);
   callbackRef.current = onSaved;
+  useEffect(() => {
+    if (
+      draftRef.current === savedRef.current &&
+      initial.version === versionRef.current &&
+      initial !== draftRef.current
+    ) {
+      draftRef.current = initial;
+      savedRef.current = initial;
+      setDraft(initial);
+    }
+  }, [initial]);
   const change = useCallback((update) => {
     const value = typeof update === 'function' ? update(draftRef.current) : update;
     draftRef.current = value;
@@ -357,9 +370,12 @@ export default function Editor({
               {block.type === 'table' && (
                 <TaskTable block={block} onChange={(patch) => updateBlock(block.id, patch)} t={t} />
               )}
-              {block.type === 'qa' && (
+              {block.type === 'qa' && block.kind !== 'bugs' && (
                 <QATracker
                   block={block}
+                  projectId={projectId}
+                  pageId={draft.id}
+                  onShareNote={onShareNote}
                   pages={projectPages.map((page) => (page.id === draft.id ? draft : page))}
                   onChange={(patch) => updateBlock(block.id, patch)}
                   t={t}
@@ -377,9 +393,10 @@ export default function Editor({
                   onChange={(patch) => updateBlock(block.id, patch)}
                 />
               )}
-              {block.type === 'bug-report' && (
+              {(block.type === 'bug-report' || (block.type === 'qa' && block.kind === 'bugs')) && (
                 <BugReport
-                  block={block}
+                  projectId={projectId}
+                  block={block.type === 'qa' ? { ...block, scope: 'page' } : block}
                   pages={projectPages.map((page) => (page.id === draft.id ? draft : page))}
                   currentPage={draft}
                   t={t}
@@ -726,7 +743,9 @@ function Report({ block, summary, color, t, onChange, pages, currentPage, onNavi
         t={t}
         onNavigate={onNavigate}
       />
-      <p>{t(summary.scope === 'page' ? 'autoPageReport' : 'autoReport')}</p>
+      <p>
+        {t('qaResolved')}. {t(summary.scope === 'page' ? 'autoPageReport' : 'autoReport')}
+      </p>
     </div>
   );
 }
