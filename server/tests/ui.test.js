@@ -114,6 +114,18 @@ test('project UI translates page names, opens progress details, preserves steps 
           status: legacyBugState(updatedBug.state),
         }).map((page) => ({ ...page, version: page.version + 1 }));
       }
+      if (url.includes('/history?'))
+        payload = {
+          items: [
+            {
+              id: randomUUID(),
+              author: 'QA reviewer',
+              createdAt: '2026-12-03T12:00:00Z',
+              previous: { result: 'not_run' },
+              next: { result: 'failed' },
+            },
+          ],
+        };
       return { ok: true, status: 200, json: async () => payload };
     };
     root = createRoot(document.getElementById('root'));
@@ -143,6 +155,8 @@ test('project UI translates page names, opens progress details, preserves steps 
     await act(async () => document.querySelector('dialog button[aria-label="Close"]').click());
     await act(async () => button('ATC_FT001').click());
     assert.match(document.querySelector('dialog').textContent, /Test steps/);
+    assert.match(document.querySelector('.audit-history').textContent, /QA reviewer/);
+    assert.match(document.querySelector('.audit-history').textContent, /Not run \/ Failed/);
     assert.equal(
       [...document.querySelectorAll('dialog textarea')].some(
         (node) => node.value === 'Dashboard visible',

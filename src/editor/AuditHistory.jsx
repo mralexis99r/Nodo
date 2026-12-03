@@ -11,18 +11,18 @@ export default function AuditHistory({ projectId, entityId, type, t, locale = 'e
     api(`/projects/${projectId}/history?type=${type}&id=${entityId}`)
       .then((data) => active && setEvents(data.items))
       .catch((err) => active && setError(err.message));
-    const format = (field, value) =>
-      value == null
-        ? '—'
-        : ['result', 'state', 'disposition'].includes(field)
-          ? t(
-              `${field === 'result' ? 'caseResults' : field === 'state' ? 'bugStates' : 'caseDispositions'}.${value}`,
-            )
-          : String(value);
     return () => {
       active = false;
     };
   }, [projectId, entityId, type]);
+  const format = (field, value) =>
+    value == null
+      ? '—'
+      : ['result', 'state', 'disposition'].includes(field)
+        ? t(
+            `${field === 'result' ? 'caseResults' : field === 'state' ? 'bugStates' : 'caseDispositions'}.${value}`,
+          )
+        : String(value);
   return (
     <details className="audit-history">
       <summary>{t('changesTitle')}</summary>
