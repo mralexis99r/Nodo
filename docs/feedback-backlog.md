@@ -37,6 +37,8 @@ Consulta los alcances y límites en [las notas de versión](release-1.0.0.3.md).
 
 ## Después: trazabilidad
 
+La entrega adicional [1.0.0.4](release-1.0.0.4.md) permite cargar listas de casos sin pasos desde Azure Test Plans, CSV o pegado. Su consulta puntual es de lectura y conserva los estados de Nodo. La conexión persistente y las ejecuciones de Azure siguen pendientes.
+
 - [ ] Ejecuciones inmutables con fecha, release, ambiente, rol, resultado y evidencia. El registro de cambios actual no sustituye este historial de ejecuciones.
 - [ ] Clasificar causa de fallo: funcional, script, datos o ambiente; distinguir automatización ajustada de ejecutada y validada.
 - [ ] Relacionar retests con bugs y distinguir reapariciones de problemas nuevos.

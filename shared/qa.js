@@ -19,7 +19,7 @@ export const qaStatuses = [
 ];
 
 export function caseNameFromReference(reference = '') {
-  return reference.trim().match(/^ATC(?:[_-][a-z]+)*[_-]?\d+[_-](.+)$/i)?.[1] || '';
+  return reference.trim().match(/^(?:ATC|MTC)(?:[_-][a-z]+)*[_-]?\d+[_-](.+)$/i)?.[1] || '';
 }
 
 export function referenceNamePatch(row, reference) {

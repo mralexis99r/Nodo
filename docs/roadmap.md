@@ -48,3 +48,5 @@ La dirección del producto es mantener Nodo simple, funcional y minimalista. Est
 La versión 1.0.0.2 incorpora el primer bloque de consistencia: bugs canónicos, estados e identificadores separados, tres indicadores QA y auditoría de campos principales. El [backlog consolidado](feedback-backlog.md) conserva el alcance completo y distingue lo implementado de las siguientes entregas de trabajo diario, trazabilidad, análisis e integraciones. Consulta las [notas de versión](release-1.0.0.2.md) para las fórmulas y la migración.
 
 La versión 1.0.0.3 incorpora Inicio con trabajo diario, tareas con dependencias, navegación por secciones, favoritos de páginas, plantillas QA y desarrollo, y vistas guardadas. La siguiente etapa será trazabilidad de ejecuciones y evidencias. Consulta sus [notas de versión](release-1.0.0.3.md).
+
+La versión 1.0.0.4 añade la carga masiva de listas de casos sin pasos, desde una consulta puntual de Azure Test Plans, CSV/TSV o pegado, con deduplicación y conservación de estados. La conexión persistente con Microsoft Entra y la sincronización de resultados de Azure continúan pendientes. Consulta sus [notas de versión](release-1.0.0.4.md).

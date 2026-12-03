@@ -31,7 +31,7 @@ import { createEmailVerification } from './email-verification.js';
 import { validQACatalogEdits } from '../shared/catalogs.js';
 import { completeReferenceNames } from '../shared/qa.js';
 import { normalizeWorkItemBlocks } from '../shared/work-links.js';
-import { bugReport } from '../shared/bugs.js';
+import { bugReport, externalBugKey } from '../shared/bugs.js';
 import { qaStatuses } from '../shared/qa.js';
 import { translateTitle } from './title-translation.js';
 import { qaRepository } from './qa-repository.js';
@@ -40,6 +40,8 @@ import { clonePageBlocks } from '../shared/clone-pages.js';
 import { dailyRecords, dailySummary, dailyViews, workMatches } from '../shared/daily-work.js';
 import { workspaceAction, workspaceRepository } from './workspace.js';
 import { validateTaskChange } from './tasks.js';
+import { azureSuite, listCase } from '../shared/case-list.js';
+import { fetchCaseList } from './azure-case-list.js';
 
 const scrypt = promisify(scryptCallback);
 const now = () => new Date().toISOString();
@@ -79,6 +81,7 @@ export function createApp({
   mailer = createVerificationMailer(),
   verificationSecret = process.env.EMAIL_CODE_SECRET,
   clock = Date.now,
+  azureFetch = globalThis.fetch,
   titleTranslator = process.env.TITLE_TRANSLATION_PROVIDER === 'mymemory'
     ? translateTitle
     : async () => {
@@ -706,6 +709,163 @@ export function createApp({
     await touch(req.params.id);
     res.status(201).json(page);
   });
+  const azureImportLimiter = rateLimit({
+    windowMs: 3600000,
+    limit: 20,
+    keyGenerator: (req) => req.user.id,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'TOO_MANY_ATTEMPTS' },
+  });
+  app.post('/api/projects/:id/azure-cases/preview', azureImportLimiter, async (req, res) => {
+    if (!(await getProject(req.params.id, req.user.id)))
+      return res.status(404).json({ error: 'NOT_FOUND' });
+    const input = z
+      .object({ url: z.string().max(2048), token: z.string().trim().min(20).max(500) })
+      .parse(req.body);
+    res.json(await fetchCaseList(input.url, input.token, azureFetch));
+  });
+  app.post('/api/projects/:id/import-case-list', async (req, res) => {
+    if (!(await getProject(req.params.id, req.user.id)))
+      return res.status(404).json({ error: 'NOT_FOUND' });
+    const input = z
+      .object({
+        url: z.string().max(2048),
+        pageId: z.uuid().optional(),
+        title: z.string().trim().min(1).max(120),
+        language: z.enum(['es', 'en']),
+        cases: z
+          .array(
+            z.object({
+              id: z.string().regex(/^\d{1,20}$/),
+              title: z.string().trim().min(1).max(1000),
+            }),
+          )
+          .min(1)
+          .max(500),
+      })
+      .parse(req.body);
+    const source = azureSuite(input.url);
+    const incoming = [
+      ...new Map(
+        input.cases.map((row) => {
+          const item = listCase(row.id, row.title, source);
+          return [item.sourceCaseId, item];
+        }),
+      ).values(),
+    ];
+    const result = await db.transaction(async () => {
+      await db.lockUser(req.user.id);
+      const pages = await getPages(req.params.id);
+      const trashed = await db
+        .prepare('SELECT blocks FROM pages WHERE project_id = ? AND deleted_at IS NOT NULL')
+        .all(req.params.id);
+      const trashedCases = new Set(
+        trashed.flatMap((p) =>
+          JSON.parse(p.blocks)
+            .filter((b) => b.type === 'qa' && b.kind === 'cases')
+            .flatMap((b) =>
+              b.rows
+                .filter((r) => r.sourceCaseUrl)
+                .map((r) => externalBugKey({ url: r.sourceCaseUrl })),
+            ),
+        ),
+      );
+      const existing = new Map(
+        pages.flatMap((page) =>
+          page.blocks
+            .filter((b) => b.type === 'qa' && b.kind === 'cases')
+            .flatMap((b) =>
+              b.rows
+                .filter((row) => row.sourceCaseUrl)
+                .map((row) => [externalBugKey({ url: row.sourceCaseUrl }), page.id]),
+            ),
+        ),
+      );
+      if (
+        incoming.some((row) => {
+          const key = externalBugKey({ url: row.sourceCaseUrl });
+          return trashedCases.has(key) && !existing.has(key);
+        })
+      )
+        throw Object.assign(new Error('CASE_LIST_IN_TRASH'), { status: 409 });
+      const fresh = incoming
+        .filter((row) => !existing.has(externalBugKey({ url: row.sourceCaseUrl })))
+        .map((row) => ({ ...row, id: randomUUID() }));
+      const target = input.pageId ? pages.find((p) => p.id === input.pageId) : null;
+      if (input.pageId && !target) throw Object.assign(new Error('NOT_FOUND'), { status: 404 });
+      if (!fresh.length)
+        return {
+          pageId: existing.get(externalBugKey({ url: incoming[0].sourceCaseUrl })),
+          added: 0,
+          existing: incoming.length,
+        };
+      let page;
+      const makeBlock = () => ({
+        id: randomUUID(),
+        type: 'qa',
+        kind: 'cases',
+        title: input.language === 'es' ? 'Casos de prueba' : 'Test cases',
+        source: source.url,
+        rows: fresh,
+      });
+      if (target) {
+        const block = target.blocks.find((b) => b.type === 'qa' && b.kind === 'cases');
+        if (block && block.rows.length + fresh.length > 500)
+          throw Object.assign(new Error('CASE_LIST_LIMIT'), { status: 400 });
+        const blocks = block
+          ? target.blocks.map((b) =>
+              b.id === block.id ? { ...b, rows: [...b.rows, ...fresh] } : b,
+            )
+          : [...target.blocks, makeBlock()];
+        const valid = pageSchema.parse({ ...target, blocks });
+        if (Buffer.byteLength(JSON.stringify(valid)) > 950000)
+          throw Object.assign(new Error('CONTENT_TOO_LARGE'), { status: 413 });
+        const raw = await db.prepare('SELECT blocks FROM pages WHERE id = ?').get(target.id);
+        const stored = await qa.writeBlocks(
+          req.params.id,
+          target.id,
+          valid.blocks,
+          JSON.parse(raw.blocks),
+          req.user.id,
+        );
+        await db
+          .prepare(
+            'UPDATE pages SET blocks = ?, version = version + 1, updated_at = ? WHERE id = ?',
+          )
+          .run(JSON.stringify(stored), now(), target.id);
+        page = target.id;
+      } else {
+        const valid = pageSchema.parse({
+          title: input.title,
+          titleLanguage: input.language,
+          icon: 'code',
+          blocks: [
+            {
+              id: randomUUID(),
+              type: 'report',
+              title: input.language === 'es' ? 'Progreso de la página' : 'Page progress',
+              scope: 'page',
+            },
+            makeBlock(),
+          ],
+        });
+        if (Buffer.byteLength(JSON.stringify(valid)) > 950000)
+          throw Object.assign(new Error('CONTENT_TOO_LARGE'), { status: 413 });
+        const position = (
+          await db
+            .prepare(
+              'SELECT COALESCE(MAX(position), -1) + 1 AS position FROM pages WHERE project_id = ?',
+            )
+            .get(req.params.id)
+        ).position;
+        page = (await insertPage(req.params.id, valid, position)).id;
+      }
+      await touch(req.params.id);
+      return { pageId: page, added: fresh.length, existing: incoming.length - fresh.length };
+    });
+    res.status(result.added ? 201 : 200).json(result);
+  });
   app.post('/api/projects/:id/import-cases', async (req, res) => {
     if (!(await getProject(req.params.id, req.user.id)))
       return res.status(404).json({ error: 'NOT_FOUND' });
@@ -886,6 +1046,12 @@ export function createApp({
         'DUPLICATE_BUG',
         'EMPTY_CASE_NOTE',
         'CONTENT_TOO_LARGE',
+        'INVALID_AZURE_SUITE',
+        'INVALID_CASE_LIST',
+        'CASE_LIST_LIMIT',
+        'AZURE_ACCESS_DENIED',
+        'AZURE_UNAVAILABLE',
+        'CASE_LIST_IN_TRASH',
         'VIEW_LIMIT',
         'DEPENDENCY_CYCLE',
         'INVALID_DEPENDENCY',

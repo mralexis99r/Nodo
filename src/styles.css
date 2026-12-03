@@ -3539,3 +3539,14 @@ kbd {
 .project-card-status {
   flex-wrap: wrap;
 }
+.case-list-import > p {
+  margin: 12px 0;
+  font-size: 13px;
+}
+.case-list-import .muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+.case-list-import .task-table-scroll {
+  max-height: 420px;
+}

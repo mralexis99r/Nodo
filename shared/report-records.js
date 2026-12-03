@@ -9,6 +9,7 @@ export function progressRecords(pages) {
             pageId: page.id,
             pageTitle: page.title,
             blockId: block.id,
+            kind: block.type === 'qa' ? 'case' : 'task',
             bucket:
               block.type === 'qa'
                 ? caseState(row).result === 'failed' && caseState(row).disposition === 'active'

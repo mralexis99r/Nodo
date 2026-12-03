@@ -75,11 +75,12 @@ export default function Editor({
   useEffect(() => {
     if (
       draftRef.current === savedRef.current &&
-      initial.version === versionRef.current &&
+      initial.version >= versionRef.current &&
       initial !== draftRef.current
     ) {
       draftRef.current = initial;
       savedRef.current = initial;
+      versionRef.current = initial.version;
       setDraft(initial);
     }
   }, [initial]);

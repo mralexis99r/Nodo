@@ -1,5 +1,6 @@
 import { feedbackMessages } from './feedback-i18n.js';
 import { dailyMessages } from './daily-i18n.js';
+import { caseListMessages } from './case-list-i18n.js';
 import { releaseMessages } from './release-i18n.js';
 import { qaMessages } from './qa-i18n.js';
 import { catalogMessages } from './catalog-i18n.js';
@@ -7,6 +8,7 @@ export const messages = {
   es: {
     ...feedbackMessages.es,
     ...dailyMessages.es,
+    ...caseListMessages.es,
     ...releaseMessages.es,
     ...qaMessages.es,
     ...catalogMessages.es,
@@ -241,6 +243,17 @@ export const messages = {
     linkRequired: 'Pega el enlace de Jira, Azure DevOps, Figma u otro recurso.',
     errors: {
       VIEW_LIMIT: 'Puedes guardar hasta 20 vistas por tabla y 200 por proyecto.',
+      INVALID_AZURE_SUITE:
+        'Pega un enlace válido de una suite de Azure Test Plans con planId y suiteId.',
+      CASE_LIST_IN_TRASH:
+        'Algún caso de esta lista ya está en la papelera. Recupera su página antes de volver a cargarlo.',
+      INVALID_CASE_LIST: 'La lista debe contener un ID numérico y un nombre por caso.',
+      CASE_LIST_LIMIT:
+        'La carga admite hasta 500 casos por tabla. Divide la lista o selecciona otro módulo.',
+      AZURE_ACCESS_DENIED:
+        'Azure rechazó el acceso. Revisa la vigencia del token y el permiso de lectura de Test Management.',
+      AZURE_UNAVAILABLE:
+        'No fue posible consultar la suite. Puedes cargar un CSV o pegar los IDs y nombres.',
       INVALID_DEPENDENCY: 'Selecciona una tarea disponible dentro del proyecto.',
       DEPENDENCY_CYCLE: 'Las dependencias no pueden formar un ciclo ni apuntar a la misma tarea.',
       DEPENDENCY_INCOMPLETE: 'Completa primero la tarea de la que depende.',
@@ -287,6 +300,7 @@ export const messages = {
   en: {
     ...feedbackMessages.en,
     ...dailyMessages.en,
+    ...caseListMessages.en,
     ...releaseMessages.en,
     ...qaMessages.en,
     ...catalogMessages.en,
@@ -520,6 +534,16 @@ export const messages = {
     linkRequired: 'Paste a Jira, Azure DevOps, Figma, or another resource link.',
     errors: {
       VIEW_LIMIT: 'You can save up to 20 views per table and 200 per project.',
+      INVALID_AZURE_SUITE:
+        'Paste a valid Azure Test Plans suite link containing planId and suiteId.',
+      CASE_LIST_IN_TRASH:
+        'A case from this list is already in the trash. Restore its page before loading it again.',
+      INVALID_CASE_LIST: 'The list must contain a numeric ID and a name for each case.',
+      CASE_LIST_LIMIT: 'A table supports up to 500 cases. Split the list or choose another module.',
+      AZURE_ACCESS_DENIED:
+        'Azure denied access. Check token validity and Test Management read permission.',
+      AZURE_UNAVAILABLE:
+        'The suite could not be queried. You can upload a CSV or paste IDs and names.',
       INVALID_DEPENDENCY: 'Choose an available task within this project.',
       DEPENDENCY_CYCLE: 'Dependencies cannot form a cycle or refer to the same task.',
       DEPENDENCY_INCOMPLETE: 'Complete the prerequisite task first.',

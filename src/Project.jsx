@@ -18,6 +18,7 @@ import {
 import Editor from './editor/Editor';
 import { QASummary } from './editor/QATracker';
 import ImportProject from './ImportProject';
+import CaseListImport from './CaseListImport';
 import { pageTitle } from '../shared/page-title';
 import { summarize } from '../shared/progress';
 import { pageSection } from '../shared/daily-work';
@@ -234,6 +235,17 @@ export default function Project({
         onClick={() =>
           run(async () => {
             if (saveGuard.current) await saveGuard.current();
+            setModal({ type: 'case-list' });
+          })
+        }
+      >
+        {t('caseListTitle')}
+      </button>
+      <button
+        className="button secondary import-cases-button"
+        onClick={() =>
+          run(async () => {
+            if (saveGuard.current) await saveGuard.current();
             setModal({ type: 'import' });
           })
         }
@@ -382,6 +394,24 @@ export default function Project({
           ) : null}
         </div>
       </div>
+      {modal?.type === 'case-list' && (
+        <CaseListImport
+          projectId={projectId}
+          pages={project.pages}
+          initialPageId={page?.id}
+          locale={locale}
+          t={t}
+          onClose={() => {
+            setModal(null);
+            invalidate();
+          }}
+          onImported={async (id) => {
+            setModal(null);
+            invalidate();
+            await navigate(`project/${projectId}/${id}`);
+          }}
+        />
+      )}
       {modal?.type === 'import' && (
         <ImportProject
           t={t}

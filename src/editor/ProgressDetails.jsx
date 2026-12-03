@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { External, Modal } from '../ui';
 import { statusKeys } from '../i18n';
 import { progressDetails } from '../../shared/report-records';
+import { caseState } from '../../shared/qa-model';
 
 export default function ProgressDetails({ block, pages, currentPage, scope, t, onNavigate }) {
   const [filter, setFilter] = useState(null);
@@ -45,7 +46,16 @@ export default function ProgressDetails({ block, pages, currentPage, scope, t, o
               <article key={`${row.pageId}/${row.id}`}>
                 <strong>{row.title || row.reference}</strong>
                 {row.reference && <p>{row.reference}</p>}
-                <p>{row.status || label(row.bucket)}</p>
+                <p>
+                  {row.kind === 'case'
+                    ? t(`caseResults.${caseState(row).result}`)
+                    : label(row.bucket)}
+                </p>
+                {row.sourceCaseUrl && (
+                  <External url={row.sourceCaseUrl}>
+                    {t('caseListId')} #{row.sourceCaseId}
+                  </External>
+                )}
                 {row.url && (
                   <External url={row.url}>
                     {azureWorkItemId(row.url) || row.workItemId || t('workLink')}

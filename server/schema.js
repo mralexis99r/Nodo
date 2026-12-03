@@ -133,6 +133,11 @@ export const qaRowSchema = z
     module: z.string().max(300).default(''),
     sourceRow: z.number().int().min(1).optional(),
     sourceReference: z.string().max(500).default(''),
+    sourceCaseId: z
+      .string()
+      .regex(/^\d{1,20}$|^$/)
+      .optional(),
+    sourceCaseUrl: z.union([z.literal(''), safeUrl]).optional(),
     originalTitle: z.string().max(2000).default(''),
     description: z.string().max(20000).default(''),
     prerequisites: z.string().max(20000).default(''),

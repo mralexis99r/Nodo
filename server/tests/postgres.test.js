@@ -373,3 +373,32 @@ test('PostgreSQL persists independent workspace mutations and enforces task depe
     .send({ type: 'favorite', pageId: page.id, favorite: false })
     .expect(404);
 });
+
+test('PostgreSQL imports case lists concurrently without duplicates and keeps local validation results', async () => {
+  const project = (await post(owner, '/api/projects', { title: 'Azure case list' }).expect(201))
+    .body;
+  const path = `/api/projects/${project.id}/import-case-list`;
+  const input = {
+    url: 'https://dev.azure.com/org/project/_testPlans/execute?planId=123&suiteId=456',
+    title: 'Manual cases',
+    language: 'en',
+    cases: [{ id: '42', title: 'MTC_FT001_Login' }],
+  };
+  const responses = await Promise.all([post(owner, path, input), post(owner, path, input)]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 201]);
+  let data = (await owner.get(`/api/projects/${project.id}`).expect(200)).body;
+  assert.equal(data.pages.length, 1);
+  const page = data.pages[0],
+    row = page.blocks.find((b) => b.type === 'qa').rows[0];
+  assert.equal(row.sourceCaseId, '42');
+  assert.deepEqual(row.steps, []);
+  row.result = 'passed';
+  row.note = 'Retain this result';
+  await owner.put(`/api/pages/${page.id}`).set(headers).send(page).expect(200);
+  await post(owner, path, input).expect(200);
+  data = (await owner.get(`/api/projects/${project.id}`).expect(200)).body;
+  const kept = data.pages[0].blocks.find((b) => b.type === 'qa').rows[0];
+  assert.equal(kept.result, 'passed');
+  assert.equal(kept.note, 'Retain this result');
+  await post(other, path, input).expect(404);
+});

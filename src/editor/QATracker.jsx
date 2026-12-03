@@ -51,6 +51,7 @@ export default function QATracker({
       [
         row.reference,
         row.caseId,
+        row.sourceCaseId,
         row.storyId,
         row.title,
         azureWorkItemId(row.url) || row.workItemId,
@@ -412,9 +413,16 @@ export default function QATracker({
                     {(isBug
                       ? azureWorkItemId(row.url) || row.workItemId
                       : row.caseId ||
-                        row.reference?.match(/^ATC(?:[_-][a-z]+)*[_-]?\d+/i)?.[0] ||
+                        row.reference?.match(/^(?:ATC|MTC)(?:[_-][a-z]+)*[_-]?\d+/i)?.[0] ||
                         row.reference) || t('qaMissingReference')}
                   </button>
+                  {row.sourceCaseUrl && (
+                    <div>
+                      <External url={row.sourceCaseUrl}>
+                        {t('caseListId')} #{row.sourceCaseId}
+                      </External>
+                    </div>
+                  )}
                 </td>
                 <td>
                   <button className="qa-open qa-case-title" onClick={() => setSelected(row.id)}>
@@ -510,6 +518,13 @@ export default function QATracker({
           onClose={() => setSelected(null)}
         >
           <div className="qa-detail">
+            {current.sourceCaseUrl && (
+              <p>
+                <External url={current.sourceCaseUrl}>
+                  {t('caseListOriginal')} #{current.sourceCaseId}
+                </External>
+              </p>
+            )}
             {block.source && (
               <p className="qa-provenance">
                 {block.source}

@@ -15,7 +15,7 @@ export default function ImportProject({ t, projectId, onClose, onImported }) {
     setInTrash(false);
     const file = event.target.files[0];
     if (!file) return;
-    if (file.size > (file.name.toLowerCase().endswith('.xlsx') ? 5000000 : 1000000)) {
+    if (file.size > (file.name.toLowerCase().endsWith('.xlsx') ? 5000000 : 1000000)) {
       setError('CONTENT_TOO_LARGE');
       return;
     }

@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { build } from 'esbuild';
 import React, { act, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { translate } from '../../src/i18n.js';
+import { pageSchema } from '../schema.js';
 
 async function screen(t) {
   await mkdir(resolve('node_modules/.cache'), { recursive: true });
@@ -40,7 +40,7 @@ async function screen(t) {
   await build({
     stdin: {
       contents:
-        "export {default as DailyWork} from './src/DailyWork.jsx'; export {default as TaskTable} from './src/editor/TaskTable.jsx'; export {default as QATracker} from './src/editor/QATracker.jsx';",
+        "export {default as DailyWork} from './src/DailyWork.jsx'; export {default as TaskTable} from './src/editor/TaskTable.jsx'; export {default as QATracker} from './src/editor/QATracker.jsx'; export {default as CaseListImport} from './src/CaseListImport.jsx'; export {default as ImportProject} from './src/ImportProject.jsx'; export {default as Editor} from './src/editor/Editor.jsx';",
       resolveDir: process.cwd(),
       loader: 'jsx',
     },
@@ -53,6 +53,7 @@ async function screen(t) {
     logLevel: 'silent',
   });
   const components = await import(pathToFileURL(outfile).href);
+  const { createRoot } = await import('react-dom/client');
   const root = createRoot(document.getElementById('root'));
   t.after(async () => {
     await act(async () => root.unmount());
@@ -245,4 +246,208 @@ test('named case views restore result and preset filters and preserve deep links
   );
   assert.match(document.querySelector('dialog').textContent, /Case details/);
   assert.equal(document.querySelector('select[aria-label="Case views"]').value, 'all');
+});
+
+async function fill(dom, node, value) {
+  await act(async () => {
+    const prototype =
+      node.tagName === 'TEXTAREA'
+        ? dom.window.HTMLTextAreaElement.prototype
+        : dom.window.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value').set.call(node, value);
+    node.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+}
+test('case-list dialog imports pasted IDs and names without submitting steps or a credential', async (t) => {
+  const { root, CaseListImport, t: tr, dom, button } = await screen(t);
+  let submitted, opened;
+  globalThis.fetch = async (url, options) => {
+    submitted = JSON.parse(options.body);
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ pageId: 'imported', added: 2, existing: 0 }),
+    };
+  };
+  await act(async () =>
+    root.render(
+      React.createElement(CaseListImport, {
+        projectId: 'project',
+        pages: [],
+        locale: 'en',
+        t: tr,
+        onClose: () => {},
+        onImported: (id) => (opened = id),
+      }),
+    ),
+  );
+  await fill(
+    dom,
+    document.querySelector('input[type="url"]'),
+    'https://dev.azure.com/org/project/_testPlans/execute?planId=123&suiteId=456',
+  );
+  await act(async () => button('Paste IDs and names').click());
+  await fill(dom, document.querySelector('textarea'), 'ID\tTitle\n42\tMTC_FT001_Login\n43\tLogout');
+  assert.equal(button('Query cases').disabled, false);
+  await act(async () => button('Query cases').click());
+  assert.match(document.querySelector('tbody').textContent, /Login/);
+  assert.doesNotMatch(document.querySelector('tbody').textContent, /Test steps/);
+  await act(async () => button('Load cases').click());
+  assert.deepEqual(submitted.cases, [
+    { id: '42', title: 'MTC_FT001_Login' },
+    { id: '43', title: 'Logout' },
+  ]);
+  assert.equal(submitted.token, undefined);
+  assert.equal(submitted.steps, undefined);
+  assert.match(document.querySelector('[role="status"]').textContent, /Added 2 cases/);
+  await act(async () => button('Open cases').click());
+  assert.equal(opened, 'imported');
+});
+
+test('case-list dialog clears a temporary token after an Azure access error', async (t) => {
+  const { root, CaseListImport, t: tr, dom, button } = await screen(t);
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 403,
+    json: async () => ({ error: 'AZURE_ACCESS_DENIED' }),
+  });
+  await act(async () =>
+    root.render(
+      React.createElement(CaseListImport, {
+        projectId: 'project',
+        pages: [],
+        locale: 'en',
+        t: tr,
+        onClose: () => {},
+        onImported: () => {},
+      }),
+    ),
+  );
+  await fill(
+    dom,
+    document.querySelector('input[type="url"]'),
+    'https://dev.azure.com/org/project/_testPlans/execute?planId=123&suiteId=456',
+  );
+  await fill(
+    dom,
+    document.querySelector('input[type="password"]'),
+    'test-token-not-a-real-credential',
+  );
+  await act(async () => button('Query cases').click());
+  assert.equal(document.querySelector('input[type="password"]').value, '');
+  assert.match(document.querySelector('[role="alert"]').textContent, /Azure denied access/);
+});
+
+test('existing JSON import accepts a selected file and reaches preview', async (t) => {
+  const { root, ImportProject, t: tr, dom } = await screen(t);
+  const data = {
+    format: 'nodo-project',
+    version: 1,
+    project: { title: 'Example' },
+    pages: [
+      {
+        title: 'Feature',
+        blocks: [
+          {
+            id: crypto.randomUUID(),
+            type: 'qa',
+            kind: 'cases',
+            title: 'Cases',
+            rows: [{ id: crypto.randomUUID(), title: 'Login' }],
+          },
+        ],
+      },
+    ],
+  };
+  await act(async () =>
+    root.render(
+      React.createElement(ImportProject, {
+        t: tr,
+        projectId: 'project',
+        onClose: () => {},
+        onImported: () => {},
+      }),
+    ),
+  );
+  const file = document.querySelector('input[type="file"]');
+  Object.defineProperty(file, 'files', {
+    value: [{ name: 'cases.json', size: 500, text: async () => JSON.stringify(data) }],
+  });
+  await act(async () => file.dispatchEvent(new dom.window.Event('change', { bubbles: true })));
+  assert.match(document.querySelector('.qa-import').textContent, /Example/);
+  assert.ok(document.querySelector('.qa-import-pages'));
+});
+
+test('a clean editor accepts a newer imported page and keeps filters, while dirty work stays protected', async (t) => {
+  const { root, Editor, t: tr, dom } = await screen(t);
+  const pageId = crypto.randomUUID(),
+    blockId = crypto.randomUUID();
+  const initial = {
+    ...pageSchema.parse({
+      title: 'Feature',
+      blocks: [{ id: blockId, type: 'qa', kind: 'cases', title: 'Cases', rows: [] }],
+    }),
+    id: pageId,
+    version: 1,
+  };
+  const props = {
+    initial,
+    projectPages: [initial],
+    projectId: 'project',
+    t: tr,
+    locale: 'en',
+    summary: { tasks: 0, qa: null },
+    color: 'blue',
+    saveGuard: { current: null },
+    onSaved: () => {},
+  };
+  await act(async () => root.render(React.createElement(Editor, props)));
+  const view = document.querySelector('select[aria-label="Case views"]');
+  await act(async () => {
+    view.value = 'pending';
+    view.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  const next = {
+    ...initial,
+    version: 2,
+    blocks: pageSchema.parse({
+      title: 'Feature',
+      blocks: [
+        {
+          id: blockId,
+          type: 'qa',
+          kind: 'cases',
+          title: 'Cases',
+          rows: [
+            {
+              id: crypto.randomUUID(),
+              reference: 'MTC_42_Login',
+              title: 'Login',
+              result: 'not_run',
+            },
+          ],
+        },
+      ],
+    }).blocks,
+  };
+  await act(async () =>
+    root.render(React.createElement(Editor, { ...props, initial: next, projectPages: [next] })),
+  );
+  assert.equal(document.querySelector('select[aria-label="Case views"]').value, 'pending');
+  const status = document.querySelector('select[aria-label="Case result: Login"]');
+  assert.ok(status);
+  await act(async () => {
+    status.value = 'failed';
+    status.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  await act(async () =>
+    root.render(
+      React.createElement(Editor, {
+        ...props,
+        initial: { ...next, version: 3 },
+        projectPages: [next],
+      }),
+    ),
+  );
+  assert.equal(document.querySelector('select[aria-label="Case result: Login"]').value, 'failed');
 });

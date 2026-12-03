@@ -65,7 +65,8 @@ export function normalizeCase(row, previous) {
     row.disposition === previous.disposition
   )
     state = originalCaseState(row.status);
-  const shortId = (reference = '') => reference.match(/^ATC(?:[_-][a-z]+)*[_-]?\d+/i)?.[0] || '';
+  const shortId = (reference = '') =>
+    reference.match(/^(?:ATC|MTC)(?:[_-][a-z]+)*[_-]?\d+/i)?.[0] || '';
   const automaticId =
     previous &&
     row.reference !== previous.reference &&
