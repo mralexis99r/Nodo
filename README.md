@@ -27,7 +27,7 @@ Copy-Item .env.example .env
 
 ## Incluido
 
-La entrega 1.0.0.2 añade bugs con registro único, estados e IDs separados y métricas QA de ejecución, aprobación y trabajo resuelto. Consulta las [notas de versión](docs/release-1.0.0.2.md) y el [backlog del feedback](docs/feedback-backlog.md).
+La entrega 1.0.0.3 añade Inicio con trabajo diario, tareas y dependencias, navegación por módulos y vistas guardadas. Conserva los bugs con registro único y las métricas QA independientes de la versión anterior. Consulta las [notas de versión](docs/release-1.0.0.3.md) y el [backlog del feedback](docs/feedback-backlog.md).
 
 - Registro, acceso y cierre de sesión con cuentas independientes.
 - Verificación obligatoria por correo: código de seis dígitos, caducidad de 10 minutos y un solo uso; reenvíos con límites y anulación del código anterior.

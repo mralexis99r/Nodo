@@ -97,6 +97,12 @@ export const taskSchema = z.object({
   itemType: z.enum(workTypes).default('task'),
   classification: z.union([z.literal(''), z.enum(workAreas)]).default(''),
   reminderDate: z.union([z.literal(''), z.iso.date()]).default(''),
+  dueDate: z.union([z.literal(''), z.iso.date()]).optional(),
+  owner: z.string().max(120).default(''),
+  dependencyId: z.union([z.literal(''), z.uuid()]).default(''),
+  nextAction: z.string().max(500).default(''),
+  blockedReason: z.string().max(1000).default(''),
+  waitingFor: z.string().max(120).default(''),
 });
 export const qaRowSchema = z
   .object({

@@ -1,4 +1,5 @@
 import { consistencySchema } from './consistency-schema.js';
+import { workspaceSchema } from './workspace.js';
 
 export async function initializePostgres(db) {
   await db.transaction(async () => {
@@ -12,7 +13,7 @@ export async function initializePostgres(db) {
     const current = await db
       .prepare('SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations')
       .get();
-    if (current.version > 3) throw new Error('UNSUPPORTED_DATABASE_VERSION');
+    if (current.version > 4) throw new Error('UNSUPPORTED_DATABASE_VERSION');
     if (current.version < 1) {
       const statements = [
         `CREATE TABLE users (
@@ -62,6 +63,12 @@ export async function initializePostgres(db) {
       for (const sql of consistencySchema) await db.prepare(sql).run();
       await db
         .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?)')
+        .run(new Date().toISOString());
+    }
+    if (current.version < 4) {
+      await db.prepare(workspaceSchema).run();
+      await db
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (4, ?)')
         .run(new Date().toISOString());
     }
   });

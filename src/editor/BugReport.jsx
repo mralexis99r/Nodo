@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bug, Plus } from 'lucide-react';
 import { bugReport } from '../../shared/bugs';
 import { azureWorkItemId } from '../../shared/work-links';
@@ -15,6 +15,9 @@ export default function BugReport({
   onChange,
   onUpdateBug,
   onNavigate,
+  focusId,
+  standalone = false,
+  locale = 'es',
 }) {
   const bugs = bugReport(pages, block.scope, currentPage.id);
   const [selected, setSelected] = useState(null),
@@ -53,29 +56,39 @@ export default function BugReport({
       url: bug.url || '',
     });
   }
+  useEffect(() => {
+    const bug = bugs.find((b) => b.id === focusId);
+    if (bug) open(bug);
+  }, [focusId, bugs.map((b) => b.id).join('|')]);
   return (
     <div className="bug-report">
       <div className="block-heading">
         <Bug size={18} />
-        <input
-          aria-label={t('bugReport')}
-          maxLength={120}
-          value={block.title}
-          onChange={(e) => onChange({ title: e.target.value })}
-        />
+        {standalone ? (
+          <h2>{t('bugReport')}</h2>
+        ) : (
+          <input
+            aria-label={t('bugReport')}
+            maxLength={120}
+            value={block.title}
+            onChange={(e) => onChange({ title: e.target.value })}
+          />
+        )}
       </div>
       <div className="report-controls">
-        <label>
-          {t('reportScope')}
-          <select
-            aria-label={t('bugReportScope')}
-            value={block.scope}
-            onChange={(e) => onChange({ scope: e.target.value })}
-          >
-            <option value="page">{t('reportPage')}</option>
-            <option value="project">{t('reportProject')}</option>
-          </select>
-        </label>
+        {!standalone && (
+          <label>
+            {t('reportScope')}
+            <select
+              aria-label={t('bugReportScope')}
+              value={block.scope}
+              onChange={(e) => onChange({ scope: e.target.value })}
+            >
+              <option value="page">{t('reportPage')}</option>
+              <option value="project">{t('reportProject')}</option>
+            </select>
+          </label>
+        )}
         <label>
           {t('bugFilter')}
           <select
@@ -131,7 +144,7 @@ export default function BugReport({
             </p>
             {bug.updatedAt && (
               <p>
-                {t('qaLastUpdated')}: {new Date(bug.updatedAt).toLocaleString()}
+                {t('qaLastUpdated')}: {new Date(bug.updatedAt).toLocaleString(locale)}
               </p>
             )}
             <details>
@@ -178,7 +191,7 @@ export default function BugReport({
               try {
                 if (selected.key) await onUpdateBug(selected, input);
                 else
-                  onChange({
+                  await onChange({
                     rows: [
                       ...(block.rows || []),
                       {
@@ -288,7 +301,13 @@ export default function BugReport({
               />
             </label>
             {selected.id && (
-              <AuditHistory projectId={projectId} entityId={selected.id} type="bug" t={t} />
+              <AuditHistory
+                projectId={projectId}
+                entityId={selected.id}
+                type="bug"
+                locale={locale}
+                t={t}
+              />
             )}
             <p>{t('bugUpdateHelp')}</p>
             <div className="modal-actions">

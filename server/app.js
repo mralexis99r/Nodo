@@ -37,6 +37,9 @@ import { translateTitle } from './title-translation.js';
 import { qaRepository } from './qa-repository.js';
 import { bugStates } from '../shared/qa-model.js';
 import { clonePageBlocks } from '../shared/clone-pages.js';
+import { dailyRecords, dailySummary, dailyViews, workMatches } from '../shared/daily-work.js';
+import { workspaceAction, workspaceRepository } from './workspace.js';
+import { validateTaskChange } from './tasks.js';
 
 const scrypt = promisify(scryptCallback);
 const now = () => new Date().toISOString();
@@ -406,6 +409,7 @@ export function createApp({
     return id;
   }
   app.get('/api/dashboard', async (req, res) => {
+    const { date } = z.object({ date: z.iso.date().default(now().slice(0, 10)) }).parse(req.query);
     const records = await db
       .prepare(
         'SELECT * FROM projects WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC',
@@ -425,6 +429,10 @@ export function createApp({
       })),
     );
     const summary = summarize(allPages);
+    const daily = dailySummary(
+      dailyRecords(records.map((record, i) => ({ ...record, pages: pagesByProject[i] }))),
+      date,
+    );
     const reminders = allPages
       .flatMap((page) =>
         page.blocks
@@ -451,9 +459,53 @@ export function createApp({
       pending: summary.total - summary.done,
       blocked: summary.blocked,
       progress: summary.progress,
+      daily,
+      favorites: projects.filter((p) => p.favorite).slice(0, 8),
       reminders,
       recent: projects.slice(0, 4),
       pages: allPages.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 5),
+    });
+  });
+  app.get('/api/work', async (req, res) => {
+    const input = z
+      .object({
+        date: z.iso.date().default(now().slice(0, 10)),
+        view: z.enum(dailyViews).default('pending'),
+        kind: z.enum(['all', 'tasks', 'cases', 'bugs']).default('all'),
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        limit: z.coerce.number().int().min(1).max(50).default(20),
+      })
+      .parse(req.query);
+    const projects = await db
+      .prepare(
+        'SELECT * FROM projects WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC',
+      )
+      .all(req.user.id);
+    const records = dailyRecords(
+      await Promise.all(projects.map(async (p) => ({ ...p, pages: await getPages(p.id) }))),
+    );
+    const filtered = records
+      .filter(
+        (row) =>
+          (input.kind === 'all' || row.kind === input.kind) &&
+          workMatches(row, input.view, input.date),
+      )
+      .sort(
+        (a, b) =>
+          (a.date || '9999').localeCompare(b.date || '9999') ||
+          a.projectId.localeCompare(b.projectId) ||
+          a.id.localeCompare(b.id),
+      );
+    res.json({
+      items: filtered.slice((input.page - 1) * input.limit, input.page * input.limit),
+      total: filtered.length,
+      page: input.page,
+      limit: input.limit,
+      ...dailySummary(records, input.date),
+      views: dailySummary(
+        records.filter((row) => input.kind === 'all' || row.kind === input.kind),
+        input.date,
+      ).views,
     });
   });
   app.get('/api/projects', async (req, res) => {
@@ -560,7 +612,22 @@ export function createApp({
     const project = await getProject(req.params.id, req.user.id);
     if (!project) return res.status(404).json({ error: 'NOT_FOUND' });
     const pages = await getPages(project.id);
-    res.json({ ...project, pages, summary: summarize(pages) });
+    res.json({
+      ...project,
+      pages,
+      summary: summarize(pages),
+      workspace: await workspaceRepository(db).read(project.id),
+    });
+  });
+  app.patch('/api/projects/:id/workspace', async (req, res) => {
+    if (!(await getProject(req.params.id, req.user.id)))
+      return res.status(404).json({ error: 'NOT_FOUND' });
+    const input = workspaceAction.parse(req.body);
+    const result = await db.transaction(async () => {
+      await db.lockUser(req.user.id);
+      return workspaceRepository(db).apply(req.params.id, input, await getPages(req.params.id));
+    });
+    res.json(result);
   });
   app.patch('/api/projects/:id', async (req, res) => {
     const project = await getProject(req.params.id, req.user.id);
@@ -625,6 +692,7 @@ export function createApp({
     const input = pageSchema.parse(req.body);
     input.titleLanguage ||= req.user.language;
     input.blocks = completeReferenceNames(input.blocks);
+    validateTaskChange(await getPages(req.params.id), 'new-page', input.blocks);
     if (!validQACatalogEdits(input.blocks))
       return res.status(400).json({ error: 'INVALID_CATALOG_VALUE' });
     const position = (
@@ -716,6 +784,12 @@ export function createApp({
     await db.transaction(async () => {
       await db.lockUser(req.user.id);
       await qa.ensure(page.project_id);
+      validateTaskChange(
+        await getPages(page.project_id),
+        page.id,
+        input.blocks,
+        JSON.parse(page.blocks),
+      );
       input.blocks = await qa.writeBlocks(
         page.project_id,
         page.id,
@@ -812,6 +886,10 @@ export function createApp({
         'DUPLICATE_BUG',
         'EMPTY_CASE_NOTE',
         'CONTENT_TOO_LARGE',
+        'VIEW_LIMIT',
+        'DEPENDENCY_CYCLE',
+        'INVALID_DEPENDENCY',
+        'DEPENDENCY_INCOMPLETE',
       ].includes(error.message)
     )
       return res.status(error.status).json({ error: error.message, ...error.details });

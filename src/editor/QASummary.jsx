@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal } from '../ui';
 import { caseMetrics, caseState, caseWorkStatus } from '../../shared/qa-model';
+import { pageTitle } from '../../shared/page-title';
 
 export default function QASummary({ summary, pages = [], onNavigate, locale = 'es', t }) {
   const [selection, setSelection] = useState(null),
@@ -12,7 +13,7 @@ export default function QASummary({ summary, pages = [], onNavigate, locale = 'e
     }))
     .filter((p) => p.cases.length);
   const rows = modules.flatMap((p) =>
-    p.cases.map((row) => ({ ...row, pageId: p.id, pageTitle: p.title })),
+    p.cases.map((row) => ({ ...row, pageId: p.id, pageTitle: pageTitle(p, locale) })),
   );
   const matches = (row, filter) =>
     filter === 'executionRate'
@@ -120,7 +121,7 @@ export default function QASummary({ summary, pages = [], onNavigate, locale = 'e
                   <tr key={module.id}>
                     <td>
                       <button className="text-link" onClick={() => onNavigate?.(module.id)}>
-                        {module.title}
+                        {pageTitle(module, locale)}
                       </button>
                     </td>
                     <td>{m.total}</td>

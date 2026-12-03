@@ -22,16 +22,18 @@ Objetivo: mostrar qué atender, conservar la trazabilidad y reducir la captura d
 
 Las fórmulas, compatibilidad y límites de esta entrega están en [las notas de versión](release-1.0.0.2.md). Los datos de ejecuciones, evidencias y tendencias todavía no están implementados.
 
-## Siguiente entrega: trabajo diario
+## Segunda entrega: trabajo diario, versión 1.0.0.3
 
-- [ ] Inicio con Hoy, vencidas, próximas, respuestas pendientes y retests disponibles; mantener recientes y favoritos.
-- [ ] Contadores separados de tareas, casos y bugs, con acceso a listas filtradas.
-- [ ] Navegación del proyecto por módulos, bugs, reportes y documentación, con búsqueda, orden y favoritos de módulos.
-- [ ] Plantilla de módulo con resumen, casos, bugs activos, tareas y documentación.
-- [ ] Mostrar alcance afectado por bloqueos sin ocultar el avance de los demás módulos.
-- [ ] Vistas guardadas para pendientes, retests, bloqueos, ajustes de script y dudas funcionales.
-- [ ] Tareas con responsable, vencimiento propio, módulo, dependencia, siguiente acción y motivo del bloqueo. Completar de forma consistente con su estado.
-- [ ] Separar tareas operativas y casos QA en todas las métricas del inicio y del proyecto.
+- [x] Inicio con Hoy, vencidas, próximas, respuestas pendientes y retests disponibles; mantener recientes y favoritos.
+- [x] Contadores separados de tareas, casos y bugs, con acceso a listas filtradas y al detalle exacto.
+- [x] Navegación del proyecto por módulos, bugs, reportes y documentación, con búsqueda, orden y favoritos de páginas.
+- [x] Plantillas de módulo QA y desarrollo con avance propio, trabajo, bugs, tareas y documentación.
+- [x] Mostrar módulos afectados por bloqueos sin ocultar el avance de los demás módulos.
+- [x] Vistas rápidas y guardadas para pendientes, retests, bloqueos, ajustes de script y dudas funcionales.
+- [x] Tareas con responsable, vencimiento propio, módulo, dependencia, siguiente acción y motivo del bloqueo. Completar de forma consistente con su estado y validar dependencias.
+- [x] Separar contadores de tareas operativas y casos QA en Inicio y proyecto; identificar el avance conjunto como Trabajo resuelto y mantener la aprobación QA por separado.
+
+Consulta los alcances y límites en [las notas de versión](release-1.0.0.3.md). Las respuestas formales, ejecuciones y evidencias siguen en la siguiente etapa.
 
 ## Después: trazabilidad
 

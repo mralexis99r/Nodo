@@ -15,6 +15,9 @@ export function clonePageBlocks(pages, uuid) {
             rows: block.rows.map((row) => ({
               ...row,
               id: ids.get(row.id),
+              ...(row.dependencyId
+                ? { dependencyId: ids.get(row.dependencyId) || row.dependencyId }
+                : {}),
               ...(row.defect
                 ? {
                     defect: {

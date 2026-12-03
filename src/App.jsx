@@ -4,11 +4,9 @@ import {
   ArrowDownToLine,
   ArrowRight,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleDashed,
   Copy,
   FolderOpen,
   LayoutDashboard,
@@ -46,13 +44,18 @@ import {
   Status,
 } from './ui';
 import { useResource } from './hooks';
+import DailyWork from './DailyWork';
+import { localDate } from '../shared/daily-work';
+import { pageTitle } from '../shared/page-title';
 const Project = lazy(() => import('./Project'));
 const ImportProject = lazy(() => import('./ImportProject'));
 
 function readRoute() {
-  const [view = 'dashboard', projectId, pageId] = location.hash.slice(1).split('/');
+  const [view = 'dashboard', projectId, pageId, focusKind, focusId] = location.hash
+    .slice(1)
+    .split('/');
   return ['dashboard', 'projects', 'favorites', 'trash', 'profile', 'project'].includes(view)
-    ? { view, projectId, pageId }
+    ? { view, projectId, pageId, focusKind, focusId }
     : { view: 'dashboard' };
 }
 
@@ -469,6 +472,8 @@ export default function App() {
                 {...shared}
                 projectId={route.projectId}
                 pageId={route.pageId}
+                focusKind={route.focusKind}
+                focusId={route.focusId}
                 saveGuard={saveGuard}
                 actionProject={actionProject}
               />
@@ -829,7 +834,8 @@ function Dashboard({
   actionProject,
   run,
 }) {
-  const [state] = useResource(() => api('/dashboard'), [refresh]);
+  const date = localDate();
+  const [state] = useResource(() => api(`/dashboard?date=${date}`), [refresh, date]);
   if (state.loading && !state.data) return <Loading t={t} />;
   if (state.error) return <ErrorMessage error={state.error} t={t} />;
   const data = state.data;
@@ -858,64 +864,31 @@ function Dashboard({
           year: 'numeric',
         }).format(new Date())}
       </div>
-      {data.reminders?.length > 0 && (
-        <section className="reminders-panel">
-          <h2>{t('workReminders')}</h2>
-          <p>{t('workRemindersHelp')}</p>
-          {data.reminders.map((reminder) => (
-            <button
-              key={`${reminder.pageId}-${reminder.id}`}
-              onClick={() => navigate(`project/${reminder.projectId}/${reminder.pageId}`)}
-            >
-              <span>
-                {reminder.title || t('task')}
-                <small>{reminder.projectTitle}</small>
-              </span>
-              <time dateTime={reminder.date}>
-                {new Date(`${reminder.date}T00:00:00`).toLocaleDateString(locale)}
-              </time>
-            </button>
-          ))}
+      <DailyWork t={t} locale={locale} refresh={refresh} navigate={navigate} />
+      {!data.projects && (
+        <section className="welcome-start">
+          <h2>{t('welcomeTitle')}</h2>
+          <p>{t('welcomeBody')}</p>
+          <button className="button secondary" disabled={busy} onClick={sample}>
+            {t(busy ? 'loading' : 'sample')}
+          </button>
         </section>
       )}
-      <section className="dashboard-banner">
-        <div>
-          <span className="banner-tag">
-            <span />
-            Nodo / {t('workspace')}
-          </span>
-          <h2>{t(data.projects ? 'yourSpace' : 'welcomeTitle')}</h2>
-          <p>{t(data.projects ? 'yourSpaceBody' : 'welcomeBody')}</p>
-          {!data.projects && (
-            <button className="text-link" disabled={busy} onClick={sample}>
-              {busy ? t('loading') : t('sample')}
-              <ArrowRight size={15} />
+      {!!data.favorites?.length && (
+        <nav className="daily-favorites" aria-label={t('favorites')}>
+          <h2>{t('favorites')}</h2>
+          {data.favorites.map((project) => (
+            <button
+              className="button secondary"
+              key={project.id}
+              onClick={() => navigate(`project/${project.id}`)}
+            >
+              <Star size={14} />
+              {project.title}
             </button>
-          )}
-          {data.projects > 0 && (
-            <span className="banner-private">
-              <LockKeyhole size={13} />
-              {t('private')}
-            </span>
-          )}
-        </div>
-        <NodeArt small />
-      </section>
-      <div className="stats-grid">
-        {[
-          [FolderOpen, 'activeProjects', data.active, 'blue'],
-          [CircleDashed, 'pendingTasks', data.pending, 'orange'],
-          [CheckCircle2, 'completedTasks', data.completed, 'green'],
-        ].map(([Component, title, value, color]) => (
-          <div className="stat" key={title}>
-            <span className={`stat-icon tint-${color}`}>
-              <Component size={18} />
-            </span>
-            <span className="stat-label">{t(title)}</span>
-            <strong>{String(value).padStart(2, '0')}</strong>
-          </div>
-        ))}
-      </div>
+          ))}
+        </nav>
+      )}
       <section className="dashboard-section">
         <div className="section-heading">
           <h2>
@@ -980,7 +953,7 @@ function Dashboard({
               >
                 <span>
                   <Icon name={page.icon} size={17} />
-                  <strong>{page.title}</strong>
+                  <strong>{pageTitle(page, locale)}</strong>
                 </span>
                 <span className="recent-project-name">
                   <span className={`tiny-dot tint-${page.projectColor}`} />
@@ -1047,10 +1020,12 @@ export function ProjectCard({ project, t, navigate, action, list = false }) {
       <div className="project-card-status">
         <Status value={project.summary.status} t={t} />
         <span>{t('pageCount', { count: project.summary.pages })}</span>
+        <span>{t('tasksCount', { count: project.summary.taskCount })}</span>
+        <span>{t('casesCount', { count: project.summary.caseCount })}</span>
       </div>
       <div className="project-card-progress">
         <div>
-          <span>{t('progress')}</span>
+          <span>{t('qaResolved')}</span>
           <strong>{project.summary.progress}%</strong>
         </div>
         <Progress value={project.summary.progress} color={project.color} />

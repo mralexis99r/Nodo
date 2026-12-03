@@ -4,8 +4,6 @@ import {
   ArrowUp,
   BarChart3,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   GripVertical,
   Link2,
@@ -30,14 +28,15 @@ import {
   Status,
 } from '../ui';
 import RichText from './RichText';
+import TaskTable from './TaskTable';
 import QATracker from './QATracker';
 import { workUnits } from '../../shared/qa';
 import { progressReport, progressScope } from '../../shared/progress';
-import CatalogSelect from './CatalogSelect';
 import RecordReport from './RecordReport';
 import BugReport from './BugReport';
 import ProgressDetails from './ProgressDetails';
 import { pageTitle } from '../../shared/page-title';
+import { clonePageBlocks } from '../../shared/clone-pages';
 
 const uuid = () => crypto.randomUUID();
 const blankDocument = () => ({ type: 'doc', content: [{ type: 'paragraph' }] });
@@ -45,6 +44,10 @@ const blankDocument = () => ({ type: 'doc', content: [{ type: 'paragraph' }] });
 export default function Editor({
   projectPages,
   projectId,
+  workspace,
+  onWorkspace,
+  focusId,
+  focusKind,
   onShareNote,
   locale,
   onNavigate,
@@ -215,13 +218,11 @@ export default function Editor({
       if (action === 'down' && index < blocks.length - 1)
         [blocks[index + 1], blocks[index]] = [blocks[index], blocks[index + 1]];
       if (action === 'duplicate')
-        blocks.splice(index + 1, 0, {
-          ...structuredClone(block),
-          id: uuid(),
-          ...(['table', 'qa', 'bug-report'].includes(block.type)
-            ? { rows: block.rows.map((row) => ({ ...row, id: uuid() })) }
-            : {}),
-        });
+        blocks.splice(
+          index + 1,
+          0,
+          clonePageBlocks([{ blocks: [structuredClone(block)] }], uuid)[0].blocks[0],
+        );
       return { ...current, blocks };
     });
   }
@@ -241,7 +242,9 @@ export default function Editor({
                 ? 'progress'
                 : 'todo',
         }
-      : null;
+      : draft.blocks.some((b) => b.type === 'report' && progressScope(b, draft) === 'project')
+        ? progressReport({ scope: 'project' }, projectPages, draft)
+        : null;
   })();
   return (
     <div className="page-editor">
@@ -368,13 +371,24 @@ export default function Editor({
                 />
               )}
               {block.type === 'table' && (
-                <TaskTable block={block} onChange={(patch) => updateBlock(block.id, patch)} t={t} />
+                <TaskTable
+                  block={block}
+                  pages={projectPages.map((page) => (page.id === draft.id ? draft : page))}
+                  pageId={draft.id}
+                  focusId={focusKind === 'tasks' ? focusId : null}
+                  onChange={(patch) => updateBlock(block.id, patch)}
+                  t={t}
+                />
               )}
               {block.type === 'qa' && block.kind !== 'bugs' && (
                 <QATracker
                   block={block}
                   projectId={projectId}
                   pageId={draft.id}
+                  focusId={focusKind === 'cases' ? focusId : null}
+                  workspace={workspace}
+                  onWorkspace={onWorkspace}
+                  locale={locale}
                   onShareNote={onShareNote}
                   pages={projectPages.map((page) => (page.id === draft.id ? draft : page))}
                   onChange={(patch) => updateBlock(block.id, patch)}
@@ -397,6 +411,7 @@ export default function Editor({
                 <BugReport
                   projectId={projectId}
                   block={block.type === 'qa' ? { ...block, scope: 'page' } : block}
+                  locale={locale}
                   pages={projectPages.map((page) => (page.id === draft.id ? draft : page))}
                   currentPage={draft}
                   t={t}
@@ -469,237 +484,6 @@ export default function Editor({
   );
 }
 
-function TaskTable({ block, onChange, t }) {
-  const development = block.kind === 'development';
-  const [page, setPage] = useState(1);
-  const pageSize = 8;
-  const pages = Math.max(1, Math.ceil(block.rows.length / pageSize));
-  useEffect(() => {
-    if (page > pages) setPage(pages);
-  }, [page, pages]);
-  const updateRow = (id, patch) =>
-    onChange({ rows: block.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) });
-  function addTask() {
-    const id = uuid();
-    onChange({
-      rows: [
-        ...block.rows,
-        {
-          id,
-          title: '',
-          status: 'todo',
-          priority: 'medium',
-          url: '',
-          itemType: 'task',
-          classification: '',
-          reminderDate: '',
-        },
-      ],
-    });
-    setPage(Math.ceil((block.rows.length + 1) / pageSize));
-    setTimeout(() => document.getElementById(`task-${id}`)?.focus(), 50);
-  }
-  return (
-    <div className="task-block">
-      <div className="block-heading">
-        <Table2 size={17} />
-        <input
-          aria-label={t('tableTitle')}
-          value={block.title}
-          maxLength={120}
-          onChange={(event) => onChange({ title: event.target.value })}
-        />
-        <span className="task-count">{block.rows.length}</span>
-      </div>
-      <div className="task-table-scroll">
-        <table className="task-table">
-          <thead>
-            <tr>
-              <th>{t('task')}</th>
-              {development && <th>{t('workItemType')}</th>}
-              <th>{t('status')}</th>
-              <th>{t('priority')}</th>
-              {development && (
-                <>
-                  <th>{t('workArea')}</th>
-                  <th>{t('workReminder')}</th>
-                </>
-              )}
-              <th>{t('workLink')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {block.rows.slice((page - 1) * pageSize, page * pageSize).map((row) => (
-              <tr key={row.id}>
-                <td>
-                  <div className="task-name">
-                    <button
-                      className={`task-check ${row.status === 'done' ? 'checked' : ''}`}
-                      aria-label={t(row.status === 'done' ? 'todo' : 'done')}
-                      onClick={() =>
-                        updateRow(row.id, { status: row.status === 'done' ? 'todo' : 'done' })
-                      }
-                    >
-                      {row.status === 'done' && <Check size={11} />}
-                    </button>
-                    <input
-                      id={`task-${row.id}`}
-                      className={row.status === 'done' ? 'task-done' : ''}
-                      aria-label={t('task')}
-                      placeholder={t('taskPlaceholder')}
-                      maxLength={300}
-                      value={row.title}
-                      onChange={(event) => updateRow(row.id, { title: event.target.value })}
-                    />
-                  </div>
-                </td>
-                {development && (
-                  <td>
-                    <CatalogSelect
-                      dataset="tasks"
-                      field="itemType"
-                      value={row.itemType || 'task'}
-                      label={`${t('workItemType')}: ${row.title}`}
-                      onChange={(itemType) => updateRow(row.id, { itemType })}
-                      t={t}
-                    />
-                  </td>
-                )}
-                <td>
-                  <select
-                    className={`task-status-select status-${row.status}`}
-                    aria-label={t('status')}
-                    value={row.status}
-                    onChange={(event) => updateRow(row.id, { status: event.target.value })}
-                  >
-                    {Object.keys(statusKeys).map((value) => (
-                      <option key={value} value={value}>
-                        {t(statusKeys[value])}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <select
-                    className={`priority-select priority-${row.priority}`}
-                    aria-label={t('priority')}
-                    value={row.priority}
-                    onChange={(event) => updateRow(row.id, { priority: event.target.value })}
-                  >
-                    {['low', 'medium', 'high'].map((value) => (
-                      <option key={value} value={value}>
-                        {t(value)}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                {development && (
-                  <>
-                    <td>
-                      <CatalogSelect
-                        dataset="tasks"
-                        field="classification"
-                        value={row.classification || ''}
-                        label={`${t('workArea')}: ${row.title}`}
-                        onChange={(classification) => updateRow(row.id, { classification })}
-                        t={t}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="reminder-date"
-                        type="date"
-                        value={row.reminderDate || ''}
-                        aria-label={`${t('workReminder')}: ${row.title}`}
-                        onChange={(event) =>
-                          updateRow(row.id, { reminderDate: event.target.value })
-                        }
-                      />
-                    </td>
-                  </>
-                )}
-                <td>
-                  <TaskUrl
-                    key={row.url}
-                    url={row.url}
-                    onChange={(url) => updateRow(row.id, { url })}
-                    t={t}
-                  />
-                </td>
-                <td>
-                  <IconButton
-                    label={t('removeTask')}
-                    onClick={() =>
-                      onChange({ rows: block.rows.filter((item) => item.id !== row.id) })
-                    }
-                  >
-                    <Trash2 size={13} />
-                  </IconButton>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="task-table-footer">
-        <button onClick={addTask}>
-          <Plus size={15} />
-          {t('addTask')}
-        </button>
-        {pages > 1 && (
-          <div className="table-pagination">
-            <IconButton
-              label={t('previous')}
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeft size={14} />
-            </IconButton>
-            <span>
-              {page} / {pages}
-            </span>
-            <IconButton
-              label={t('next')}
-              disabled={page === pages}
-              onClick={() => setPage(page + 1)}
-            >
-              <ChevronRight size={14} />
-            </IconButton>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function TaskUrl({ url, onChange, t }) {
-  const [value, setValue] = useState(url);
-  return (
-    <div className="task-url">
-      <input
-        type="url"
-        aria-label={t('workLink')}
-        title={value}
-        value={value}
-        placeholder="https://..."
-        maxLength={2048}
-        onChange={(event) => {
-          setValue(event.target.value);
-          event.target.setCustomValidity('');
-        }}
-        onBlur={(event) => {
-          if (!value || validUrl(value)) onChange(value);
-          else {
-            event.target.setCustomValidity(t('invalidUrl'));
-            event.target.reportValidity();
-          }
-        }}
-      />
-      {url && validUrl(url) && <External url={url} aria-label={t('open')} />}
-    </div>
-  );
-}
 function Report({ block, summary, color, t, onChange, pages, currentPage, onNavigate }) {
   return (
     <div className={`report-block tint-${color}`}>

@@ -1,4 +1,5 @@
 import { summarizeQA, workUnits } from './qa.js';
+import { tasksIn } from './daily-work.js';
 
 export function summarize(pages) {
   const tasks = workUnits(pages);
@@ -28,6 +29,10 @@ export function summarize(pages) {
     status,
     pages: pages.length,
     tasks: tasks.length,
+    taskCount: tasksIn(pages).length,
+    caseCount: pages.flatMap((p) =>
+      p.blocks.filter((b) => b.type === 'qa' && b.kind === 'cases').flatMap((b) => b.rows),
+    ).length,
     qa: summarizeQA(pages),
   };
 }

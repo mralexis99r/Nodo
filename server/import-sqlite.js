@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 // Import application content only. Sessions and pending codes never leave the source database.
 export async function importSQLite(source, destination) {
   const version = source.prepare('PRAGMA user_version').get().user_version;
-  if (version > 4) throw new Error('UNSUPPORTED_SQLITE_VERSION');
+  if (version > 5) throw new Error('UNSUPPORTED_SQLITE_VERSION');
   let users, projects, pages;
   const extra = {};
   source.exec('BEGIN');
@@ -14,6 +14,8 @@ export async function importSQLite(source, destination) {
     if (version >= 4)
       for (const table of ['project_bugs', 'audit_events', 'consistency_migrations'])
         extra[table] = source.prepare(`SELECT * FROM ${table}`).all();
+    if (version >= 5)
+      extra.project_workspace = source.prepare('SELECT * FROM project_workspace').all();
   } finally {
     source.exec('ROLLBACK');
   }
@@ -89,6 +91,7 @@ export async function importSQLite(source, destination) {
           audit_events:
             'id project_id entity_type entity_id actor_id action previous_value next_value created_at',
           consistency_migrations: 'project_id applied_at',
+          project_workspace: 'project_id settings',
         };
         const columns = allowed[table].split(' ');
         await destination

@@ -1,10 +1,12 @@
 import { feedbackMessages } from './feedback-i18n.js';
+import { dailyMessages } from './daily-i18n.js';
 import { releaseMessages } from './release-i18n.js';
 import { qaMessages } from './qa-i18n.js';
 import { catalogMessages } from './catalog-i18n.js';
 export const messages = {
   es: {
     ...feedbackMessages.es,
+    ...dailyMessages.es,
     ...releaseMessages.es,
     ...qaMessages.es,
     ...catalogMessages.es,
@@ -193,7 +195,7 @@ export const messages = {
       'Hay cambios locales sin guardar. ¿Descartarlos y cargar la versión del servidor?',
     saveError: 'No se pudo guardar. Tus cambios siguen en esta ventana.',
     statusHint:
-      'Si hay tareas, el progreso se calcula con sus estados. Sin tareas, se usan los estados de las páginas.',
+      'Trabajo resuelto de tareas y casos QA. Sin estas unidades, se usan los estados de las páginas. La aprobación funcional se consulta por separado en Reportes.',
     autoReport: 'Se actualiza automáticamente con las tareas y casos de todas las páginas.',
     bold: 'Negrita',
     italic: 'Cursiva',
@@ -238,6 +240,10 @@ export const messages = {
     confirmLogout: 'Cerrar sesión',
     linkRequired: 'Pega el enlace de Jira, Azure DevOps, Figma u otro recurso.',
     errors: {
+      VIEW_LIMIT: 'Puedes guardar hasta 20 vistas por tabla y 200 por proyecto.',
+      INVALID_DEPENDENCY: 'Selecciona una tarea disponible dentro del proyecto.',
+      DEPENDENCY_CYCLE: 'Las dependencias no pueden formar un ciclo ni apuntar a la misma tarea.',
+      DEPENDENCY_INCOMPLETE: 'Completa primero la tarea de la que depende.',
       BUG_LINK_MISMATCH: 'El ID del bug no coincide con el enlace de Azure.',
       DUPLICATE_BUG: 'Ya existe un bug con este ID y enlace en el proyecto.',
       EMPTY_CASE_NOTE: 'Escribe una nota en el caso antes de compartirla.',
@@ -280,6 +286,7 @@ export const messages = {
   },
   en: {
     ...feedbackMessages.en,
+    ...dailyMessages.en,
     ...releaseMessages.en,
     ...qaMessages.en,
     ...catalogMessages.en,
@@ -466,7 +473,8 @@ export const messages = {
     reload: 'Reload page',
     conflictReload: 'There are unsaved local changes. Discard them and load the server version?',
     saveError: 'Could not save. Your changes are still in this window.',
-    statusHint: 'When tasks exist, progress uses their statuses. Otherwise, it uses page statuses.',
+    statusHint:
+      'Resolved tasks and QA cases. When there are no work units, page statuses are used. Functional approval is shown separately in Reports.',
     autoReport: 'Updates automatically from tasks and cases across all pages.',
     bold: 'Bold',
     italic: 'Italic',
@@ -511,6 +519,10 @@ export const messages = {
     confirmLogout: 'Sign out',
     linkRequired: 'Paste a Jira, Azure DevOps, Figma, or another resource link.',
     errors: {
+      VIEW_LIMIT: 'You can save up to 20 views per table and 200 per project.',
+      INVALID_DEPENDENCY: 'Choose an available task within this project.',
+      DEPENDENCY_CYCLE: 'Dependencies cannot form a cycle or refer to the same task.',
+      DEPENDENCY_INCOMPLETE: 'Complete the prerequisite task first.',
       BUG_LINK_MISMATCH: 'The bug ID does not match the Azure link.',
       DUPLICATE_BUG: 'A bug with this ID and link already exists in the project.',
       EMPTY_CASE_NOTE: 'Write a case note before sharing it.',

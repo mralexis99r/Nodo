@@ -9,6 +9,7 @@ import AuditHistory from './AuditHistory';
 import { caseResults, caseDispositions, caseState } from '../../shared/qa-model';
 import { bugReport, externalBugKey } from '../../shared/bugs';
 import { applyWorkItemPatch, azureWorkItemId } from '../../shared/work-links';
+import { caseViews, caseViewMatches } from '../../shared/daily-work';
 
 export { default as QASummary } from './QASummary';
 
@@ -19,11 +20,20 @@ export default function QATracker({
   projectId,
   pageId,
   onShareNote,
+  workspace,
+  onWorkspace,
+  focusId,
+  locale,
   t,
 }) {
   const [shareError, setShareError] = useState('');
   const [sharing, setSharing] = useState(false);
   const [query, setQuery] = useState('');
+  const [preset, setPreset] = useState('all'),
+    [viewName, setViewName] = useState(''),
+    [viewError, setViewError] = useState(''),
+    [viewBusy, setViewBusy] = useState(false),
+    [selectedView, setSelectedView] = useState('');
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
@@ -36,6 +46,7 @@ export default function QATracker({
   const pageSize = 10;
   const rows = block.rows.filter(
     (row) =>
+      (isBug || caseViewMatches(row, preset)) &&
       (status === 'all' || (isBug ? row.status : caseState(row).result) === status) &&
       [
         row.reference,
@@ -55,6 +66,18 @@ export default function QATracker({
         .includes(query.toLocaleLowerCase()),
   );
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const savedViews = (workspace?.views || []).filter((view) => view.blockId === block.id);
+  useEffect(() => {
+    const index = block.rows.findIndex((r) => r.id === focusId);
+    if (index >= 0) {
+      setSelected(focusId);
+      setQuery('');
+      setStatus('all');
+      setPreset('all');
+      setSelectedView('');
+      setPage(Math.floor(index / pageSize) + 1);
+    }
+  }, [focusId, block.id]);
   const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const existingIds = new Set(block.rows.map((row) => row.id));
   const selectedIds = new Set(checkedIds.filter((id) => existingIds.has(id)));
@@ -169,10 +192,12 @@ export default function QATracker({
           <Search size={15} />
           <input
             aria-label={t('qaSearch')}
+            maxLength={200}
             placeholder={t('qaSearch')}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              setSelectedView('');
               setPage(1);
               setCheckedIds([]);
             }}
@@ -183,6 +208,7 @@ export default function QATracker({
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
+            setSelectedView('');
             setPage(1);
             setCheckedIds([]);
           }}
@@ -195,6 +221,92 @@ export default function QATracker({
           ))}
         </select>
       </div>
+      {!isBug && (
+        <div className="saved-case-views">
+          <label>
+            {t('savedViews')}
+            <select
+              aria-label={t('savedViews')}
+              value={selectedView || preset}
+              onChange={(e) => {
+                const saved = savedViews.find((view) => view.id === e.target.value);
+                setSelectedView(saved?.id || '');
+                setPreset(saved?.preset || e.target.value);
+                setQuery(saved?.query || '');
+                setStatus(saved?.status || 'all');
+                setPage(1);
+                setCheckedIds([]);
+              }}
+            >
+              {caseViews.map((key) => (
+                <option key={key} value={key}>
+                  {t(`caseViews.${key}`)}
+                </option>
+              ))}
+              {savedViews.map((view) => (
+                <option key={view.id} value={view.id}>
+                  {view.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <input
+            aria-label={t('savedViewName')}
+            placeholder={t('savedViewName')}
+            maxLength={60}
+            value={viewName}
+            onChange={(e) => setViewName(e.target.value)}
+          />
+          <button
+            className="button secondary"
+            disabled={!viewName.trim() || viewBusy}
+            onClick={async () => {
+              setViewBusy(true);
+              setViewError('');
+              try {
+                await onWorkspace({
+                  type: 'save-view',
+                  blockId: block.id,
+                  id: crypto.randomUUID(),
+                  name: viewName,
+                  query,
+                  status,
+                  preset,
+                });
+                setViewName('');
+              } catch (error) {
+                setViewError(error.message);
+              } finally {
+                setViewBusy(false);
+              }
+            }}
+          >
+            {t('saveView')}
+          </button>
+          {selectedView && (
+            <button
+              className="text-link"
+              disabled={viewBusy}
+              onClick={async () => {
+                setViewBusy(true);
+                setViewError('');
+                try {
+                  await onWorkspace({ type: 'delete-view', id: selectedView });
+                  setSelectedView('');
+                } catch (error) {
+                  setViewError(error.message);
+                } finally {
+                  setViewBusy(false);
+                }
+              }}
+            >
+              {t('deleteView')}
+            </button>
+          )}
+          <small>{t('savedViewHelp')}</small>
+          <ErrorMessage error={viewError} t={t} />
+        </div>
+      )}
       {!isBug && (
         <>
           <p className="qa-selection-help">{t('qaSelectionHelp')}</p>
@@ -717,7 +829,13 @@ export default function QATracker({
                   {t('shareCaseNote')}
                 </button>
                 <p className="qa-provenance">{t('shareCaseNoteHelp')}</p>
-                <AuditHistory projectId={projectId} entityId={current.id} type="case" t={t} />
+                <AuditHistory
+                  projectId={projectId}
+                  entityId={current.id}
+                  type="case"
+                  locale={locale}
+                  t={t}
+                />
               </>
             )}
             <p className="qa-provenance">{t('qaManualState')}</p>

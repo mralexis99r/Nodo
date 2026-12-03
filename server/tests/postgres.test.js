@@ -8,6 +8,7 @@ import { openDatabase } from '../db.js';
 import { importSQLite } from '../import-sqlite.js';
 import { qaPackage } from './qa-fixture.js';
 import { bugReport } from '../../shared/bugs.js';
+import { randomUUID } from 'node:crypto';
 
 // Run the same tests against real PostgreSQL in CI and embedded PostgreSQL locally.
 async function embeddedPool() {
@@ -226,6 +227,9 @@ test('SQLite import preserves content and refuses overwrites without copying ses
       .prepare('INSERT INTO sessions VALUES (?, ?, ?)')
       .run('unused-session', 'import-user', Date.now() + 60000);
     source
+      .prepare('INSERT INTO project_workspace VALUES (?, ?)')
+      .run('import-project', JSON.stringify({ favorites: ['import-page'], views: [] }));
+    source
       .prepare('INSERT INTO email_verifications (user_id, code_hash) VALUES (?, ?)')
       .run('import-user', 'unused-code');
     assert.deepEqual(await importSQLite(source, target), { users: 1, projects: 1, pages: 1 });
@@ -239,6 +243,10 @@ test('SQLite import preserves content and refuses overwrites without copying ses
       null,
     );
     assert.equal((await target.prepare('SELECT version FROM pages').get()).version, 3);
+    assert.deepEqual(
+      JSON.parse((await target.prepare('SELECT settings FROM project_workspace').get()).settings),
+      { favorites: ['import-page'], views: [] },
+    );
     assert.equal(
       Number((await target.prepare('SELECT COUNT(*) AS count FROM sessions').get()).count),
       0,
@@ -297,4 +305,71 @@ test('PostgreSQL synchronizes bug connections atomically while preserving case o
       history: '',
     })
     .expect(409);
+});
+
+test('PostgreSQL persists independent workspace mutations and enforces task dependencies', async () => {
+  const project = (await post(owner, '/api/projects', { title: 'Daily work' }).expect(201)).body;
+  const prerequisite = randomUUID(),
+    dependent = randomUUID();
+  const page = (
+    await post(owner, `/api/projects/${project.id}/pages`, {
+      title: 'Feature',
+      blocks: [
+        {
+          id: randomUUID(),
+          type: 'table',
+          title: 'Tasks',
+          rows: [
+            { id: prerequisite, title: 'Prepare', status: 'todo', priority: 'medium' },
+            {
+              id: dependent,
+              title: 'Validate',
+              status: 'todo',
+              priority: 'high',
+              owner: 'QA',
+              dueDate: '2026-12-04',
+              dependencyId: prerequisite,
+            },
+          ],
+        },
+        { id: randomUUID(), type: 'qa', kind: 'cases', title: 'Cases', rows: [] },
+      ],
+    }).expect(201)
+  ).body;
+  const path = `/api/projects/${project.id}/workspace`;
+  await Promise.all([
+    owner
+      .patch(path)
+      .set(headers)
+      .send({ type: 'favorite', pageId: page.id, favorite: true })
+      .expect(200),
+    owner
+      .patch(path)
+      .set(headers)
+      .send({
+        type: 'save-view',
+        id: randomUUID(),
+        blockId: page.blocks[1].id,
+        name: 'Pending',
+        query: '',
+        preset: 'pending',
+        status: 'all',
+      })
+      .expect(200),
+  ]);
+  const data = (await owner.get(`/api/projects/${project.id}`).expect(200)).body;
+  assert.deepEqual(data.workspace.favorites, [page.id]);
+  assert.equal(data.workspace.views.length, 1);
+  page.blocks[0].rows[1].status = 'done';
+  const error = (await owner.put(`/api/pages/${page.id}`).set(headers).send(page).expect(400)).body;
+  assert.equal(error.error, 'DEPENDENCY_INCOMPLETE');
+  assert.equal(
+    (await owner.get(`/api/projects/${project.id}`)).body.pages[0].blocks[0].rows[1].status,
+    'todo',
+  );
+  await other
+    .patch(path)
+    .set(headers)
+    .send({ type: 'favorite', pageId: page.id, favorite: false })
+    .expect(404);
 });

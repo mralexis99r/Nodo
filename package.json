@@ -1,7 +1,7 @@
 {
   "name": "nodo",
-  "version": "1.0.0-2",
-  "nodoRelease": "1.0.0.2",
+  "version": "1.0.0-3",
+  "nodoRelease": "1.0.0.3",
   "private": true,
   "type": "module",
   "engines": {

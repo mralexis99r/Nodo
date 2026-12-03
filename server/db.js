@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { consistencySchema } from './consistency-schema.js';
+import { workspaceSchema } from './workspace.js';
 export { summarize } from '../shared/progress.js';
 
 export function openDatabase(filename) {
@@ -62,6 +63,11 @@ export function openDatabase(filename) {
     transaction(db, () => {
       for (const sql of consistencySchema) db.exec(sql);
       db.exec('PRAGMA user_version = 4');
+    });
+  if (version < 5)
+    transaction(db, () => {
+      db.exec(workspaceSchema);
+      db.exec('PRAGMA user_version = 5');
     });
   return db;
 }

@@ -143,13 +143,15 @@ test('project UI translates page names, opens progress details, preserves steps 
     };
     await act(async () => root.render(React.createElement(Project, props)));
     assert.equal(document.querySelector('input[aria-label="Page name"]').value, 'My cases');
+    const button = (text) =>
+      [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text);
+    await act(async () => button('Reports').click());
     const cards = [...document.querySelectorAll('.qa-metric-card')];
     assert.equal(cards.length, 3);
     assert.match(cards[0].textContent, /100%.*1 \/ 1/);
     assert.match(cards[1].textContent, /0%.*0 \/ 1/);
     assert.match(cards[2].textContent, /0%.*0 \/ 1/);
-    const button = (text) =>
-      [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text);
+    await act(async () => button('Modules').click());
     await act(async () => document.querySelector('button[aria-label="Failed or bugs: 1"]').click());
     assert.match(document.querySelector('dialog').textContent, /ATC_FT001_Login/);
     await act(async () => document.querySelector('dialog button[aria-label="Close"]').click());

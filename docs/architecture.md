@@ -105,7 +105,7 @@ Los límites técnicos iniciales son 1 MB por solicitud, 100 bloques por página
 
 La capa de almacenamiento utiliza consultas asíncronas con parámetros. En SQLite, las operaciones se serializan para impedir que una solicitud interfiera en la transacción de otra. En PostgreSQL se utiliza un pool pequeño y una conexión exclusiva por transacción. Las consultas remotas validan TLS; la verificación de correo toma un bloqueo de fila por usuario. El esquema PostgreSQL registra su versión en `schema_migrations` y la inicialización utiliza un bloqueo asesor para coordinar instancias.
 
-El esquema local usa `PRAGMA user_version = 4`; PostgreSQL usa la versión 3. Las migraciones previas incorporaron verificación de correo y traducciones de nombres de página. La versión actual añade registros canónicos de bugs y auditoría con copias originales de bloques QA. El importador a PostgreSQL conserva contenido, bugs y auditoría, rechaza destinos con usuarios y no copia sesiones ni códigos pendientes.
+El esquema local usa `PRAGMA user_version = 5`; PostgreSQL usa la versión 4. Las migraciones previas incorporaron verificación de correo, traducciones de nombres, bugs canónicos y auditoría con copias originales de bloques QA. La entrega actual añade `project_workspace` para favoritos y vistas guardadas sin modificar los datos anteriores. El importador a PostgreSQL conserva contenido, bugs, auditoría y preferencias, rechaza destinos con usuarios y no copia sesiones ni códigos pendientes. Consulta [el trabajo diario y las dependencias](release-1.0.0.3.md).
 
 ## Referencias técnicas
 

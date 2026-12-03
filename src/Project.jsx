@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Copy, FilePlus2, Plus, Settings, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Copy, FilePlus2, Settings, Star, Trash2 } from 'lucide-react';
 import { api } from './api';
-import { statusKeys } from './i18n';
 import { useResource } from './hooks';
 import {
   ConfirmDelete,
   Empty,
   ErrorMessage,
-  Icon,
   IconButton,
   IconPicker,
   IconTile,
@@ -18,40 +16,25 @@ import {
   Status,
 } from './ui';
 import Editor from './editor/Editor';
-import { summarizeQA, workUnits } from '../shared/qa';
 import { QASummary } from './editor/QATracker';
 import ImportProject from './ImportProject';
 import { pageTitle } from '../shared/page-title';
+import { summarize } from '../shared/progress';
+import { pageSection } from '../shared/daily-work';
+import { bugReport } from '../shared/bugs';
+import ProjectNavigation, { ProjectSections } from './ProjectNavigation';
+import BugReport from './editor/BugReport';
+import { moduleBlocks } from '../shared/module-template';
 
 export function summarizePages(pages) {
-  const tasks = workUnits(pages);
-  const units = tasks.length ? tasks : pages;
-  const counts = Object.fromEntries(
-    Object.keys(statusKeys).map((status) => [
-      status,
-      units.filter((item) => item.status === status).length,
-    ]),
-  );
-  return {
-    counts,
-    total: units.length,
-    progress: units.length ? Math.round((counts.done / units.length) * 100) : 0,
-    status: counts.blocked
-      ? 'blocked'
-      : units.length && counts.done === units.length
-        ? 'done'
-        : counts.progress || counts.done
-          ? 'progress'
-          : 'todo',
-    pages: pages.length,
-    tasks: tasks.length,
-    qa: summarizeQA(pages),
-  };
+  return summarize(pages);
 }
 
 export default function Project({
   projectId,
   pageId,
+  focusId,
+  focusKind,
   t,
   locale,
   navigate,
@@ -66,6 +49,7 @@ export default function Project({
   const [editorEpoch, setEditorEpoch] = useState(0);
   const project = state.data;
   const [translationError, setTranslationError] = useState(false);
+  const [section, setSection] = useState('modules');
   const titleSignature = project?.pages.map((page) => `${page.id}:${page.title}`).join('|');
   useEffect(() => {
     if (!project) return;
@@ -90,12 +74,79 @@ export default function Project({
       active = false;
     };
   }, [projectId, locale, titleSignature]);
-  const page =
+  const requestedPage =
     project?.pages.find((item) => item.id === pageId) || (!pageId ? project?.pages[0] : null);
+  useEffect(() => {
+    if (focusKind === 'section' && ['modules', 'bugs', 'reports', 'docs'].includes(focusId))
+      setSection(focusId);
+    else if (requestedPage) setSection(focusKind === 'bugs' ? 'bugs' : pageSection(requestedPage));
+  }, [requestedPage?.id, focusKind, focusId]);
+  const page =
+    requestedPage && pageSection(requestedPage) === section
+      ? requestedPage
+      : project?.pages.find((p) => pageSection(p) === section);
+  const PageContainer = section === 'bugs' ? 'details' : 'section';
   const summary = useMemo(() => (project ? summarizePages(project.pages) : null), [project]);
   async function newPage() {
     if (saveGuard.current) await saveGuard.current();
-    setModal({ type: 'page' });
+    setModal({
+      type: 'page',
+      template: section === 'docs' ? 'docs' : section === 'reports' ? 'summary' : 'qa',
+    });
+  }
+  async function onWorkspace(input) {
+    if (saveGuard.current) await saveGuard.current();
+    const workspace = await api(`/projects/${projectId}/workspace`, {
+      method: 'PATCH',
+      body: input,
+    });
+    setData((current) => ({ ...current, workspace }));
+  }
+  async function updateBug(bug, input) {
+    if (saveGuard.current) await saveGuard.current();
+    const result = await api(`/projects/${projectId}/bugs`, {
+      method: 'PUT',
+      body: { key: bug.key, revision: bug.revision, ...input },
+    });
+    setData((current) => ({ ...current, ...result }));
+    invalidate();
+  }
+  async function addProjectBug(patch) {
+    if (!patch.rows?.length) return;
+    if (saveGuard.current) await saveGuard.current();
+    const fresh = await api(`/projects/${projectId}`);
+    const target = fresh.pages.find((p) => p.blocks.some((b) => b.type === 'bug-report'));
+    if (target) {
+      const block = target.blocks.find((b) => b.type === 'bug-report');
+      await api(`/pages/${target.id}`, {
+        method: 'PUT',
+        body: {
+          ...target,
+          blocks: target.blocks.map((b) =>
+            b.id === block.id ? { ...b, rows: [...b.rows, ...patch.rows] } : b,
+          ),
+        },
+      });
+    } else
+      await api(`/projects/${projectId}/pages`, {
+        method: 'POST',
+        body: {
+          title: t('bugReport'),
+          titleLanguage: locale,
+          icon: 'code',
+          blocks: [
+            {
+              id: crypto.randomUUID(),
+              type: 'bug-report',
+              title: t('bugReport'),
+              scope: 'project',
+              rows: patch.rows,
+            },
+          ],
+        },
+      });
+    setData(await api(`/projects/${projectId}`));
+    invalidate();
   }
   async function pageAction(action) {
     if (saveGuard.current) await saveGuard.current();
@@ -126,14 +177,6 @@ export default function Project({
         <ArrowLeft size={14} />
         {t('projects')}
       </button>
-      <div className={`project-cover cover-${project.color}`}>
-        <div className="cover-line cover-line-one" />
-        <div className="cover-line cover-line-two" />
-        <span className="cover-node cover-node-one" />
-        <span className="cover-node cover-node-two" />
-        <span className="cover-node cover-node-three" />
-        <span className="cover-label">NODO / {t('project').toUpperCase()}</span>
-      </div>
       <div className="project-title-row">
         <IconTile name={project.icon} color={project.color} size="large" />
         <div className="project-header-actions">
@@ -171,11 +214,9 @@ export default function Project({
       <div className="project-meta">
         <Status value={summary.status} t={t} />
         <span>{t('pageCount', { count: summary.pages })}</span>
-        <span>
-          {summary.qa && summary.qa.total === summary.tasks
-            ? `${summary.qa.total} ${t('qaCases')}`
-            : t('taskCount', { count: summary.tasks })}
-        </span>
+        <span>{t('tasksCount', { count: summary.taskCount })}</span>
+        <span>{t('casesCount', { count: summary.caseCount })}</span>
+        <span>{t('bugsCount', { count: bugReport(project.pages).length })}</span>
         <div className="project-meta-progress" title={t('statusHint')}>
           <Progress value={summary.progress} color={project.color} />
           <strong>
@@ -183,15 +224,6 @@ export default function Project({
           </strong>
         </div>
       </div>
-      {summary.qa && (
-        <QASummary
-          summary={summary.qa}
-          pages={project.pages}
-          locale={locale}
-          onNavigate={(id) => run(() => navigate(`project/${projectId}/${id}`))}
-          t={t}
-        />
-      )}
       {translationError && (
         <p role="status" className="qa-warning">
           {t('translationUnavailable')}
@@ -208,105 +240,148 @@ export default function Project({
       >
         {t('importCases')}
       </button>
-      <div className="project-tabs">
-        <div className="project-tab-list" role="tablist" aria-label={t('features')}>
-          {project.pages.map((item) => (
-            <button
-              role="tab"
-              aria-selected={item.id === page?.id}
-              aria-controls="page-panel"
-              id={`tab-${item.id}`}
-              className={item.id === page?.id ? 'selected' : ''}
-              key={item.id}
-              onClick={() => navigate(`project/${projectId}/${item.id}`)}
-            >
-              <Icon name={item.icon} size={16} />
-              <span>{pageTitle(item, locale)}</span>
-            </button>
-          ))}
-        </div>
-        <button className="add-page-tab" onClick={() => run(newPage)}>
-          <Plus size={16} />
-          <span>{t('newPage')}</span>
-        </button>
-      </div>
-      {page ? (
-        <section role="tabpanel" id="page-panel" aria-labelledby={`tab-${page.id}`}>
-          <Editor
-            projectPages={project.pages}
-            projectId={projectId}
-            key={`${page.id}-${editorEpoch}`}
-            initial={page}
-            t={t}
-            locale={locale}
-            summary={summary}
-            onNavigate={(target) => run(() => navigate(`project/${projectId}/${target}`))}
-            onUpdateBug={async (bug, input) => {
-              if (saveGuard.current) await saveGuard.current();
-              const result = await api(`/projects/${projectId}/bugs`, {
-                method: 'PUT',
-                body: { key: bug.key, revision: bug.revision, ...input },
-              });
-              setData(result);
-              invalidate();
-            }}
-            onShareNote={async (blockId, rowId) => {
-              if (saveGuard.current) await saveGuard.current();
-              const result = await api(`/projects/${projectId}/bugs/share-note`, {
-                method: 'POST',
-                body: { pageId: page.id, blockId, rowId },
-              });
-              setData(result);
-              invalidate();
-            }}
-            color={project.color}
-            saveGuard={saveGuard}
-            onSaved={async (saved) => {
-              setData((current) => ({
-                ...current,
-                pages: current.pages.map((item) => (item.id === saved.id ? saved : item)),
-              }));
-              if (
-                saved.blocks.some(
-                  (block) =>
-                    block.type === 'bug-report' || (block.type === 'qa' && block.kind === 'bugs'),
-                )
-              ) {
-                try {
-                  const fresh = await api(`/projects/${projectId}`);
+      <ProjectSections
+        section={section}
+        t={t}
+        onSelect={(next) =>
+          run(async () => {
+            if (saveGuard.current) await saveGuard.current();
+            setSection(next);
+            const target = project.pages.find((p) => pageSection(p) === next);
+            await navigate(`project/${projectId}/${target?.id || 'overview'}/section/${next}`);
+          })
+        }
+      />
+      <div className="project-workspace">
+        <ProjectNavigation
+          pages={project.pages}
+          section={section}
+          selectedId={page?.id}
+          workspace={project.workspace}
+          locale={locale}
+          t={t}
+          onSelect={(id) => navigate(`project/${projectId}/${id}`)}
+          onFavorite={(id, favorite) =>
+            run(() => onWorkspace({ type: 'favorite', pageId: id, favorite }))
+          }
+          onNew={() => run(newPage)}
+        />
+        <div className="project-workspace-content">
+          {section === 'reports' && summary.qa && (
+            <QASummary
+              summary={summary.qa}
+              pages={project.pages}
+              locale={locale}
+              onNavigate={(id) => run(() => navigate(`project/${projectId}/${id}`))}
+              t={t}
+            />
+          )}
+          {section === 'modules' && (
+            <p className="module-blocked-scope">
+              {t('moduleBlockedScope', {
+                blocked: project.pages.filter(
+                  (p) => pageSection(p) === 'modules' && summarizePages([p]).blocked,
+                ).length,
+                total: project.pages.filter((p) => pageSection(p) === 'modules').length,
+              })}
+            </p>
+          )}
+          {section === 'bugs' && (
+            <BugReport
+              standalone
+              locale={locale}
+              block={{ title: t('bugReport'), scope: 'project', rows: [] }}
+              pages={project.pages}
+              currentPage={page || requestedPage || { id: 'project', blocks: [] }}
+              projectId={projectId}
+              focusId={focusKind === 'bugs' ? focusId : null}
+              t={t}
+              onChange={addProjectBug}
+              onUpdateBug={updateBug}
+              onNavigate={(id) => run(() => navigate(`project/${projectId}/${id}`))}
+            />
+          )}
+          {page ? (
+            <PageContainer id="page-panel" className={section === 'bugs' ? 'bug-source-page' : ''}>
+              {section === 'bugs' && (
+                <summary>
+                  {t('page')}: {pageTitle(page, locale)}
+                </summary>
+              )}
+              <Editor
+                projectPages={project.pages}
+                projectId={projectId}
+                key={`${page.id}-${editorEpoch}`}
+                initial={page}
+                t={t}
+                locale={locale}
+                summary={summary}
+                onNavigate={(target) => run(() => navigate(`project/${projectId}/${target}`))}
+                onUpdateBug={updateBug}
+                workspace={project.workspace}
+                onWorkspace={onWorkspace}
+                focusKind={focusKind}
+                focusId={focusId}
+                onShareNote={async (blockId, rowId) => {
+                  if (saveGuard.current) await saveGuard.current();
+                  const result = await api(`/projects/${projectId}/bugs/share-note`, {
+                    method: 'POST',
+                    body: { pageId: page.id, blockId, rowId },
+                  });
+                  setData((current) => ({ ...current, ...result }));
+                  invalidate();
+                }}
+                color={project.color}
+                saveGuard={saveGuard}
+                onSaved={async (saved) => {
                   setData((current) => ({
                     ...current,
-                    pages: current.pages.map((page) => {
-                      const latest = fresh.pages.find((item) => item.id === page.id);
-                      return latest && latest.version >= page.version ? latest : page;
-                    }),
+                    pages: current.pages.map((item) => (item.id === saved.id ? saved : item)),
                   }));
-                } catch {
-                  /* Keep the saved page when refreshing other connections fails. */
+                  if (
+                    saved.blocks.some(
+                      (block) =>
+                        block.type === 'bug-report' ||
+                        (block.type === 'qa' && block.kind === 'bugs'),
+                    )
+                  ) {
+                    try {
+                      const fresh = await api(`/projects/${projectId}`);
+                      setData((current) => ({
+                        ...current,
+                        pages: current.pages.map((page) => {
+                          const latest = fresh.pages.find((item) => item.id === page.id);
+                          return latest && latest.version >= page.version ? latest : page;
+                        }),
+                      }));
+                    } catch {
+                      /* Keep the saved page when refreshing other connections fails. */
+                    }
+                  }
+                }}
+                onReload={() =>
+                  run(async () => {
+                    if (window.confirm(t('conflictReload'))) {
+                      const fresh = await api(`/projects/${projectId}`);
+                      saveGuard.current = null;
+                      setData(fresh);
+                      setEditorEpoch((value) => value + 1);
+                    }
+                  })
                 }
-              }
-            }}
-            onReload={() =>
-              run(async () => {
-                if (window.confirm(t('conflictReload'))) {
-                  const fresh = await api(`/projects/${projectId}`);
-                  saveGuard.current = null;
-                  setData(fresh);
-                  setEditorEpoch((value) => value + 1);
-                }
-              })
-            }
-            onPageAction={(action) => run(() => pageAction(action))}
-          />
-        </section>
-      ) : (
-        <Empty icon="file" title={t('emptyProject')} body={t('emptyProjectBody')}>
-          <button className="button primary" onClick={() => run(newPage)}>
-            <FilePlus2 size={17} />
-            {t('newPage')}
-          </button>
-        </Empty>
-      )}
+                onPageAction={(action) => run(() => pageAction(action))}
+              />
+            </PageContainer>
+          ) : section !== 'bugs' ? (
+            <Empty icon="file" title={t('emptyProject')} body={t('emptyProjectBody')}>
+              <button className="button primary" onClick={() => run(newPage)}>
+                <FilePlus2 size={17} />
+                {t('newPage')}
+              </button>
+            </Empty>
+          ) : null}
+        </div>
+      </div>
       {modal?.type === 'import' && (
         <ImportProject
           t={t}
@@ -323,6 +398,7 @@ export default function Project({
         <PageForm
           t={t}
           locale={locale}
+          initialTemplate={modal.template}
           onClose={() => setModal(null)}
           onSubmit={async (input) => {
             const result = await api(`/projects/${projectId}/pages`, {
@@ -357,9 +433,10 @@ export default function Project({
   );
 }
 
-function PageForm({ t, locale, onClose, onSubmit }) {
+function PageForm({ t, locale, initialTemplate = 'qa', onClose, onSubmit }) {
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('file');
+  const [template, setTemplate] = useState(initialTemplate);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   return (
@@ -369,7 +446,13 @@ function PageForm({ t, locale, onClose, onSubmit }) {
           event.preventDefault();
           setBusy(true);
           try {
-            await onSubmit({ title, titleLanguage: locale, icon, status: 'todo', blocks: [] });
+            await onSubmit({
+              title,
+              titleLanguage: locale,
+              icon,
+              status: 'todo',
+              blocks: moduleBlocks(template, t, () => crypto.randomUUID()),
+            });
           } catch (err) {
             setError(err.message);
           } finally {
@@ -381,6 +464,17 @@ function PageForm({ t, locale, onClose, onSubmit }) {
           {t('pageSubtitle')} {t('titleTranslationHelp')}
         </p>
         <ErrorMessage error={error} t={t} />
+        <label>
+          {t('moduleTemplate')}
+          <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+            {['qa', 'development', 'docs', 'summary', 'blank'].map((key) => (
+              <option key={key} value={key}>
+                {t(`moduleTemplates.${key}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted">{t('moduleTemplateHelp')}</p>
         <label>
           {t('pageName')}
           <input
