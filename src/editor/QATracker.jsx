@@ -890,7 +890,7 @@ export default function QATracker({
                 <ErrorMessage error={shareError} t={t} />
                 <button
                   className="button secondary"
-                  disabled={sharing || !current.note?.trim() || !noteBug || !onShareNote}
+                  disabled={sharing || !current.note?.trim() || !noteBug?.key || !onShareNote}
                   onClick={async () => {
                     setSharing(true);
                     setShareError('');
