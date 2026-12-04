@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { bugReport as legacyBugReport, externalBugKey } from '../shared/bugs.js';
-import { normalizeCase, bugStateFromLegacy, legacyBugState } from '../shared/qa-model.js';
+import {
+  normalizeCase,
+  bugStateFromLegacy,
+  legacyBugState,
+  caseBugKeys,
+} from '../shared/qa-model.js';
 import { azureWorkItemId } from '../shared/work-links.js';
 
 const now = () => new Date().toISOString();
@@ -199,23 +204,26 @@ export function qaRepository(db) {
                     bugVersion: bug.version,
                   }
                 : row;
+            const linked = caseBugKeys(row)
+              .map((key) => map.get(key))
+              .filter(Boolean)
+              .map((bug) => ({
+                id: bug.identity_key,
+                title: bug.title,
+                state: bug.state,
+                status: legacyBugState(bug.state),
+                url: bug.url,
+                workItemId: bug.external_id,
+                note: bug.note,
+                history: bug.history,
+              }));
+            const { defect, defects, bugId, ...clean } = normalizeCase(row);
             return {
-              ...normalizeCase(row),
-              ...(bug
-                ? {
-                    defect: {
-                      id: bug.identity_key,
-                      title: bug.title,
-                      state: bug.state,
-                      status: legacyBugState(bug.state),
-                      url: bug.url,
-                      workItemId: bug.external_id,
-                      note: bug.note,
-                      history: bug.history,
-                    },
-                    bugId: bug.external_id,
-                  }
-                : {}),
+              ...clean,
+              bugKeys: linked.map((bug) => bug.id),
+              bugKey: linked[0]?.id || '',
+              defects: linked,
+              ...(linked[0] ? { defect: linked[0], bugId: linked[0].workItemId } : {}),
             };
           }),
         };
@@ -229,14 +237,20 @@ export function qaRepository(db) {
         for (const page of hydrated)
           for (const block of page.blocks)
             for (const row of block.rows || []) {
-              if (row.bugKey !== bug.identity_key) continue;
+              const isCase = block.type === 'qa' && block.kind === 'cases';
+              if (
+                isCase
+                  ? !caseBugKeys(row).includes(bug.identity_key)
+                  : row.bugKey !== bug.identity_key
+              )
+                continue;
               members.push({
                 pageId: page.id,
                 blockId: block.id,
                 rowId: row.id,
                 version: page.version,
               });
-              if (block.type === 'qa' && block.kind === 'cases')
+              if (isCase)
                 cases.push({
                   pageId: page.id,
                   pageTitle: page.title,
@@ -384,52 +398,60 @@ export function qaRepository(db) {
           continue;
         }
         const normalized = normalizeCase(incoming, old);
-        let key = incoming.bugKey;
-        if (!key && !incoming.result && incoming.workItemId) {
-          const linked = await db
-            .prepare(
-              'SELECT identity_key FROM project_bugs WHERE project_id = ? AND (identity_key = ? OR external_key = ?)',
-            )
-            .get(projectId, identity(incoming), identity(incoming));
-          if (linked) key = linked.identity_key;
+        const explicitLinks = Array.isArray(incoming.bugKeys);
+        let key = explicitLinks ? '' : incoming.bugKey;
+        if (!explicitLinks) {
+          if (!key && !incoming.result && incoming.workItemId) {
+            const linked = await db
+              .prepare(
+                'SELECT identity_key FROM project_bugs WHERE project_id = ? AND (identity_key = ? OR external_key = ?)',
+              )
+              .get(projectId, identity(incoming), identity(incoming));
+            if (linked) key = linked.identity_key;
+          }
+          if (!key && incoming.defect) {
+            key = incoming.defect.id;
+            key = (
+              await create(
+                projectId,
+                key,
+                {
+                  ...incoming.defect,
+                  url: incoming.defect.url || incoming.url,
+                  workItemId: incoming.defect.workItemId || incoming.workItemId,
+                },
+                pageId,
+                actor,
+              )
+            ).identity_key;
+          }
+          // Legacy clients used the work-item column for defects. Modern execution failures do not imply bugs.
+          if (
+            !key &&
+            !incoming.result &&
+            ['FAIL', 'BUG', 'BUG RELACIONADO'].includes(incoming.status) &&
+            incoming.workItemId
+          ) {
+            key = identity(incoming);
+            key = (
+              await create(projectId, key, { ...incoming, status: 'POR CONFIRMAR' }, pageId, actor)
+            ).identity_key;
+          }
         }
-        if (!key && incoming.defect) {
-          key = incoming.defect.id;
-          key = (
-            await create(
-              projectId,
-              key,
-              {
-                ...incoming.defect,
-                url: incoming.defect.url || incoming.url,
-                workItemId: incoming.defect.workItemId || incoming.workItemId,
-              },
-              pageId,
-              actor,
-            )
-          ).identity_key;
-        }
-        // Legacy clients used the work-item column for defects. Modern execution failures do not imply bugs.
-        if (
-          !key &&
-          !incoming.result &&
-          ['FAIL', 'BUG', 'BUG RELACIONADO'].includes(incoming.status) &&
-          incoming.workItemId
-        ) {
-          key = identity(incoming);
-          key = (
-            await create(projectId, key, { ...incoming, status: 'POR CONFIRMAR' }, pageId, actor)
-          ).identity_key;
-        }
-        if (
-          key &&
-          !(await db
-            .prepare('SELECT id FROM project_bugs WHERE project_id = ? AND identity_key = ?')
-            .get(projectId, key))
-        )
-          fail('NOT_FOUND', 404);
-        const { defect, bugId, bugVersion, ...clean } = normalized;
-        rows.push({ ...clean, ...(key ? { bugKey: key } : {}) });
+        const keys = [
+          ...new Set(
+            explicitLinks ? incoming.bugKeys : [...(old?.bugKeys || []), ...(key ? [key] : [])],
+          ),
+        ];
+        for (const linkedKey of keys)
+          if (
+            !(await db
+              .prepare('SELECT id FROM project_bugs WHERE project_id = ? AND identity_key = ?')
+              .get(projectId, linkedKey))
+          )
+            fail('NOT_FOUND', 404);
+        const { defect, defects, bugId, bugVersion, bugKey, bugKeys, ...clean } = normalized;
+        rows.push({ ...clean, bugKeys: keys, ...(keys.length ? { bugKey: keys[0] } : {}) });
         const fields = [
           'result',
           'disposition',
@@ -441,6 +463,7 @@ export function qaRepository(db) {
           'note',
           'history',
           'bugKey',
+          'bugKeys',
         ];
         const before = Object.fromEntries(fields.map((field) => [field, old?.[field] ?? null]));
         const after = Object.fromEntries(

@@ -6,7 +6,13 @@ import { validUrl } from '../api';
 import CatalogSelect from './CatalogSelect';
 import { catalogLabel, catalogValues } from '../../shared/catalogs';
 import AuditHistory from './AuditHistory';
-import { caseResults, caseDispositions, caseState } from '../../shared/qa-model';
+import {
+  caseResults,
+  caseDispositions,
+  caseState,
+  caseBugKeys,
+  bugStateFromLegacy,
+} from '../../shared/qa-model';
 import { bugReport, externalBugKey } from '../../shared/bugs';
 import { applyWorkItemPatch, azureWorkItemId } from '../../shared/work-links';
 import { caseViews, caseViewMatches } from '../../shared/daily-work';
@@ -28,6 +34,7 @@ export default function QATracker({
 }) {
   const [shareError, setShareError] = useState('');
   const [sharing, setSharing] = useState(false);
+  const [shareBugKey, setShareBugKey] = useState('');
   const [query, setQuery] = useState('');
   const [preset, setPreset] = useState('all'),
     [viewName, setViewName] = useState(''),
@@ -42,6 +49,15 @@ export default function QATracker({
   const [bulkStatus, setBulkStatus] = useState('');
   const [bulkField, setBulkField] = useState('status');
   const availableBugs = bugReport(projectPages);
+  const linkedBugs = (row) => {
+    const projections = row.defects || (row.defect ? [row.defect] : []);
+    return caseBugKeys(row)
+      .map(
+        (key) =>
+          availableBugs.find((bug) => bug.key === key) || projections.find((bug) => bug.id === key),
+      )
+      .filter(Boolean);
+  };
   const isBug = block.kind !== 'cases';
   const pageSize = 10;
   const rows = block.rows.filter(
@@ -61,6 +77,7 @@ export default function QATracker({
         row.classification,
         row.automation,
         row.bug,
+        ...linkedBugs(row).map((bug) => `${bug.workItemId} ${bug.title}`),
       ]
         .join(' ')
         .toLocaleLowerCase()
@@ -130,11 +147,18 @@ export default function QATracker({
       ),
     });
   const current = block.rows.find((row) => row.id === selected);
-  const relatedBug =
-    current &&
-    availableBugs.find((bug) =>
-      bug.members.some((member) => member.rowId === current.id && member.blockId === block.id),
-    );
+  const relatedBugs = current ? linkedBugs(current) : [];
+  const noteBug =
+    relatedBugs.find((bug) => bug.key === shareBugKey) ||
+    (relatedBugs.length === 1 ? relatedBugs[0] : null);
+  function setBugLinks(keys) {
+    update(current.id, {
+      bugKeys: keys,
+      bugKey: keys[0] || '',
+      defect: undefined,
+      defects: undefined,
+    });
+  }
   function add() {
     const id = crypto.randomUUID();
     onChange({
@@ -387,7 +411,7 @@ export default function QATracker({
               <th>{isBug ? t('qaModule') : t('qaClassification')}</th>
               <th>{isBug ? t('qaNote') : t('qaAutomation')}</th>
               {!isBug && <th>{t('storyId')}</th>}
-              <th>{t(isBug ? 'qaWorkItem' : 'bugId')}</th>
+              <th>{t(isBug ? 'qaWorkItem' : 'bugIds')}</th>
               <th />
             </tr>
           </thead>
@@ -469,11 +493,18 @@ export default function QATracker({
                 </td>
                 {!isBug && (
                   <td>
-                    {row.defect?.url ? (
-                      <External url={row.defect.url}>{row.defect.workItemId || t('open')}</External>
-                    ) : (
-                      row.defect?.workItemId || '—'
-                    )}
+                    <div className="qa-bug-links">
+                      {linkedBugs(row).map((bug) =>
+                        bug.url ? (
+                          <External key={bug.key || bug.id} url={bug.url}>
+                            {bug.workItemId || bug.title}
+                          </External>
+                        ) : (
+                          <span key={bug.key || bug.id}>{bug.workItemId || bug.title}</span>
+                        ),
+                      )}
+                      {!linkedBugs(row).length && '—'}
+                    </div>
                   </td>
                 )}
                 <td>
@@ -590,10 +621,12 @@ export default function QATracker({
                   {t('originalState')}: {current.originalStatus ?? current.status}
                 </p>
                 {caseState(current).result === 'passed' &&
-                  relatedBug &&
-                  !['closed', 'cancelled'].includes(relatedBug.state) && (
-                    <p className="qa-warning">{t('reviewRelatedBug')}</p>
-                  )}
+                  relatedBugs.some(
+                    (bug) =>
+                      !['closed', 'cancelled'].includes(
+                        bug.state || bugStateFromLegacy(bug.status),
+                      ),
+                  ) && <p className="qa-warning">{t('reviewRelatedBug')}</p>}
               </>
             )}
             {['classification', ...(!isBug ? ['automation'] : []), 'note'].map((field) => (
@@ -756,84 +789,113 @@ export default function QATracker({
                 >
                   {t('addStep')}
                 </button>
-                <label>
-                  {t('relatedBug')}
-                  <select
-                    aria-label={t('relatedBug')}
-                    value={current.defect?.id || relatedBug?.key || ''}
-                    onChange={(e) => {
-                      const bug = availableBugs.find((item) => item.key === e.target.value);
-                      if (!bug) {
-                        update(current.id, { bugKey: '', defect: undefined });
-                        return;
-                      }
-                      if (bug)
+                <section className="case-linked-bugs" aria-label={t('relatedBugs')}>
+                  <h3>{t('relatedBugs')}</h3>
+                  <p className="muted">{t('multipleBugsHelp')}</p>
+                  {relatedBugs.map((bug) => (
+                    <article key={bug.key || bug.id}>
+                      <strong>
+                        {bug.workItemId ? `#${bug.workItemId} ` : ''}
+                        {bug.title}
+                      </strong>
+                      <span className="qa-bug-label">
+                        {t(`bugStates.${bug.state || bugStateFromLegacy(bug.status)}`)}
+                      </span>
+                      {bug.url && (
+                        <External url={bug.url}>{bug.workItemId || t('workLink')}</External>
+                      )}
+                      <button
+                        className="text-link"
+                        aria-label={t('unlinkBugLabel', { id: bug.workItemId || bug.title })}
+                        onClick={() =>
+                          setBugLinks(
+                            caseBugKeys(current).filter((key) => key !== (bug.key || bug.id)),
+                          )
+                        }
+                      >
+                        {t('unlinkBug')}
+                      </button>
+                    </article>
+                  ))}
+                  {!relatedBugs.length && <p>{t('noLinkedBugs')}</p>}
+                  <label>
+                    {t('linkExistingBug')}
+                    <select
+                      aria-label={t('linkExistingBug')}
+                      value=""
+                      disabled={relatedBugs.length >= 100}
+                      onChange={(e) => {
+                        if (e.target.value) setBugLinks([...caseBugKeys(current), e.target.value]);
+                      }}
+                    >
+                      <option value="">{t('chooseBug')}</option>
+                      {availableBugs
+                        .filter((bug) => !caseBugKeys(current).includes(bug.key))
+                        .map((bug) => (
+                          <option key={bug.key} value={bug.key}>
+                            {bug.workItemId || ''} {bug.title}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {!relatedBugs.length && (
+                    <button
+                      className="button secondary"
+                      onClick={() =>
                         update(current.id, {
-                          bugKey: bug.key,
+                          bugKeys: undefined,
+                          bugKey: '',
                           defect: {
-                            id: bug.key,
-                            url: bug.url,
-                            workItemId: bug.workItemId,
-                            title: bug.title,
-                            status: bug.status,
-                            note: bug.note,
-                            history: bug.history,
+                            id:
+                              externalBugKey(current) ||
+                              (current.workItemId
+                                ? `wi:${current.workItemId}`
+                                : `local:${crypto.randomUUID()}`),
+                            url: current.url || '',
+                            workItemId: current.workItemId || '',
+                            title: current.bug || current.title || current.reference,
+                            status: 'BUG',
+                            note: '',
+                            history: '',
                           },
-                        });
-                    }}
-                  >
-                    <option value="">{t('chooseBug')}</option>
-                    {availableBugs.map((bug) => (
-                      <option key={bug.key} value={bug.key}>
-                        {bug.workItemId || ''} {bug.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {current.defect || relatedBug ? (
-                  <p>
-                    {(relatedBug || current.defect).title} / {(relatedBug || current.defect).status}
-                    <br />
-                    {(relatedBug || current.defect).note}
-                  </p>
-                ) : (
-                  <button
-                    className="button secondary"
-                    onClick={() =>
-                      update(current.id, {
-                        defect: {
-                          id:
-                            externalBugKey(current) ||
-                            (current.workItemId
-                              ? `wi:${current.workItemId}`
-                              : `local:${crypto.randomUUID()}`),
-                          url: current.url || '',
-                          workItemId: current.workItemId || '',
-                          title: current.bug || current.title || current.reference,
-                          status: 'BUG',
-                          note: '',
-                          history: '',
-                        },
-                      })
-                    }
-                  >
-                    {t('createRelatedBug')}
-                  </button>
-                )}
+                        })
+                      }
+                    >
+                      {t('createRelatedBug')}
+                    </button>
+                  )}
+                </section>
                 <p className="qa-provenance">{t('bugUpdateHelp')}</p>
               </>
             )}
             {!isBug && (
               <>
+                {relatedBugs.length > 1 && (
+                  <label>
+                    {t('shareNoteTarget')}
+                    <select
+                      aria-label={t('shareNoteTarget')}
+                      value={relatedBugs.some((bug) => bug.key === shareBugKey) ? shareBugKey : ''}
+                      onChange={(e) => setShareBugKey(e.target.value)}
+                    >
+                      <option value="">{t('chooseBug')}</option>
+                      {relatedBugs.map((bug) => (
+                        <option key={bug.key || bug.id} value={bug.key || bug.id}>
+                          {bug.workItemId || ''} {bug.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <ErrorMessage error={shareError} t={t} />
                 <button
                   className="button secondary"
-                  disabled={sharing || !current.note?.trim() || !relatedBug || !onShareNote}
+                  disabled={sharing || !current.note?.trim() || !noteBug || !onShareNote}
                   onClick={async () => {
                     setSharing(true);
                     setShareError('');
                     try {
-                      await onShareNote(block.id, current.id);
+                      await onShareNote(block.id, current.id, noteBug.key || noteBug.id);
                     } catch (err) {
                       setShareError(err.message);
                     } finally {

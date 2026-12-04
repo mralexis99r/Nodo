@@ -5,6 +5,7 @@ Objetivo: mostrar qué atender, conservar la trazabilidad y reducir la captura d
 ## Primera entrega: consistencia, versión 1.0.0.2
 
 - [x] Guardar cada bug una sola vez por proyecto; los casos y bloques conservan referencias al registro.
+- [x] Vincular varios bugs por caso QA, mostrar todos sus IDs, quitar vínculos individuales y contar el caso en cada bug sin cambiar el resultado QA (1.0.0.5).
 - [x] Separar resultado del caso, situación administrativa, estado del bug y automatización.
 - [x] Separar ID del caso, ID y enlace de HU, e ID y enlace del bug. Mostrar referencia corta y nombre legible, conservando la referencia completa en el detalle.
 - [x] No convertir un ajuste de script en aprobación ni crear un bug funcional por el solo hecho de una ejecución fallada.

@@ -334,11 +334,11 @@ export default function Project({
                 onWorkspace={onWorkspace}
                 focusKind={focusKind}
                 focusId={focusId}
-                onShareNote={async (blockId, rowId) => {
+                onShareNote={async (blockId, rowId, bugKey) => {
                   if (saveGuard.current) await saveGuard.current();
                   const result = await api(`/projects/${projectId}/bugs/share-note`, {
                     method: 'POST',
-                    body: { pageId: page.id, blockId, rowId },
+                    body: { pageId: page.id, blockId, rowId, bugKey },
                   });
                   setData((current) => ({ ...current, ...result }));
                   invalidate();
@@ -354,7 +354,7 @@ export default function Project({
                     saved.blocks.some(
                       (block) =>
                         block.type === 'bug-report' ||
-                        (block.type === 'qa' && block.kind === 'bugs'),
+                        (block.type === 'qa' && ['bugs', 'cases'].includes(block.kind)),
                     )
                   ) {
                     try {

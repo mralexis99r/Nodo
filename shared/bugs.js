@@ -1,4 +1,5 @@
 import { azureWorkItemId } from './work-links.js';
+import { caseBugKeys } from './qa-model.js';
 
 export function externalBugKey(row) {
   const id = azureWorkItemId(row.url);
@@ -16,12 +17,41 @@ export function externalBugKey(row) {
 export function bugReport(pages, scope = 'project', pageId) {
   if (pages.some((page) => Array.isArray(page.bugRecords))) {
     const records = new Map(
-      pages.flatMap((page) => page.bugRecords || []).map((bug) => [bug.key, bug]),
+      pages.flatMap((page) => page.bugRecords || []).map((bug) => [bug.key, { ...bug }]),
     );
     const legacyPages = pages.filter((page) => !Array.isArray(page.bugRecords));
     if (legacyPages.length)
       for (const bug of bugReport(legacyPages))
         if (!records.has(bug.key)) records.set(bug.key, bug);
+    // Rebuild membership from the current pages, including unsaved case-link edits.
+    for (const bug of records.values()) {
+      if (!bug.id) continue;
+      bug.members = [];
+      bug.cases = [];
+      for (const page of pages)
+        for (const block of page.blocks)
+          for (const row of block.rows || []) {
+            const isCase = block.type === 'qa' && block.kind === 'cases';
+            if (isCase ? !caseBugKeys(row).includes(bug.key) : row.bugKey !== bug.key) continue;
+            bug.members.push({
+              pageId: page.id,
+              blockId: block.id,
+              rowId: row.id,
+              version: page.version,
+            });
+            if (isCase)
+              bug.cases.push({
+                pageId: page.id,
+                pageTitle: page.title,
+                rowId: row.id,
+                reference: row.reference,
+                title: row.title,
+                status: row.status,
+                result: row.result,
+                disposition: row.disposition,
+              });
+          }
+    }
     return [...records.values()].filter(
       (bug) =>
         scope !== 'page' ||

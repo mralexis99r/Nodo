@@ -9,6 +9,12 @@ export const caseResults = [
 ];
 export const caseDispositions = ['active', 'closed', 'cancelled', 'excluded'];
 export const bugStates = ['active', 'unconfirmed', 'ready_retest', 'fixed', 'closed', 'cancelled'];
+// An explicit empty list means unlinked; legacy projections must not restore a removed link.
+export const caseBugKeys = (row) => [
+  ...new Set(
+    Array.isArray(row.bugKeys) ? row.bugKeys : [row.bugKey || row.defect?.id].filter(Boolean),
+  ),
+];
 export const legacyBugState = (state) =>
   ({
     active: 'BUG',

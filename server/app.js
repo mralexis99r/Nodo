@@ -35,7 +35,7 @@ import { bugReport, externalBugKey } from '../shared/bugs.js';
 import { qaStatuses } from '../shared/qa.js';
 import { translateTitle } from './title-translation.js';
 import { qaRepository } from './qa-repository.js';
-import { bugStates } from '../shared/qa-model.js';
+import { bugStates, caseBugKeys } from '../shared/qa-model.js';
 import { clonePageBlocks } from '../shared/clone-pages.js';
 import { dailyRecords, dailySummary, dailyViews, workMatches } from '../shared/daily-work.js';
 import { workspaceAction, workspaceRepository } from './workspace.js';
@@ -347,7 +347,12 @@ export function createApp({
     if (!(await getProject(req.params.id, req.user.id)))
       return res.status(404).json({ error: 'NOT_FOUND' });
     const input = z
-      .object({ pageId: z.uuid(), blockId: z.uuid(), rowId: z.uuid() })
+      .object({
+        pageId: z.uuid(),
+        blockId: z.uuid(),
+        rowId: z.uuid(),
+        bugKey: z.string().max(2500).optional(),
+      })
       .parse(req.body);
     await db.transaction(async () => {
       await db.lockUser(req.user.id);
@@ -358,7 +363,9 @@ export function createApp({
           (item) => item.id === input.blockId && item.type === 'qa' && item.kind === 'cases',
         );
       const row = block?.rows.find((item) => item.id === input.rowId);
-      const bug = row && bugReport(pages).find((item) => item.key === row.bugKey);
+      const keys = row ? caseBugKeys(row) : [];
+      const key = input.bugKey || (keys.length === 1 ? keys[0] : '');
+      const bug = keys.includes(key) && bugReport(pages).find((item) => item.key === key);
       if (!row || !bug) throw Object.assign(new Error('NOT_FOUND'), { status: 404 });
       if (!row.note?.trim()) throw Object.assign(new Error('EMPTY_CASE_NOTE'), { status: 400 });
       const shared = `${row.caseId || row.reference || row.title}: ${row.note}`;

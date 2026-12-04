@@ -451,3 +451,95 @@ test('a clean editor accepts a newer imported page and keeps filters, while dirt
   );
   assert.equal(document.querySelector('select[aria-label="Case result: Login"]').value, 'failed');
 });
+
+test('case details add and remove individual bugs, show all IDs and choose the note recipient', async (t) => {
+  const { root, QATracker, t: tr, dom, button } = await screen(t);
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ items: [] }) });
+  const bugs = ['398624', '398626'].map((id, index) => ({
+    id: `bug${index}`,
+    key: `bug:${index}`,
+    workItemId: id,
+    title: index ? 'English message' : 'Missing Local',
+    state: index ? 'ready_retest' : 'active',
+    url: `https://dev.azure.com/org/project/_workitems/edit/${id}`,
+    originPageId: 'bugs',
+    members: [],
+    cases: [],
+  }));
+  let latest, shared;
+  function Harness() {
+    const [block, setBlock] = useState({
+      id: 'cases',
+      type: 'qa',
+      kind: 'cases',
+      title: 'Cases',
+      options: { note: [] },
+      rows: [
+        {
+          id: 'case',
+          reference: 'MTC_FT_005',
+          sourceCaseId: '397932',
+          title: 'Local search',
+          result: 'failed',
+          status: 'FAIL',
+          bugKeys: bugs.map((bug) => bug.key),
+          note: 'Observed again',
+        },
+      ],
+    });
+    latest = block.rows[0];
+    return React.createElement(QATracker, {
+      block,
+      focusId: 'case',
+      pageId: 'feature',
+      projectId: 'project',
+      locale: 'en',
+      t: tr,
+      pages: [
+        { id: 'feature', title: 'Feature', blocks: [block], bugRecords: [] },
+        { id: 'bugs', title: 'Bugs', blocks: [], bugRecords: bugs },
+      ],
+      onChange: (patch) => setBlock((current) => ({ ...current, ...patch })),
+      onShareNote: async (...args) => {
+        shared = args;
+      },
+    });
+  }
+  await act(async () => root.render(React.createElement(Harness)));
+  assert.match(document.querySelector('tbody').textContent, /398624/);
+  assert.match(document.querySelector('tbody').textContent, /398626/);
+  const linked = document.querySelector('.case-linked-bugs');
+  assert.match(linked.textContent, /Missing Local.*Active/s);
+  assert.match(linked.textContent, /English message.*Ready for retest/s);
+  assert.equal(linked.querySelectorAll('a').length, 2);
+  assert.equal(button('Share latest note with bug').disabled, true);
+  await act(async () => document.querySelector('button[aria-label="Unlink 398624"]').click());
+  assert.deepEqual(latest.bugKeys, ['bug:1']);
+  assert.equal(latest.result, 'failed');
+  assert.doesNotMatch(document.querySelector('tbody').textContent, /398624/);
+  const selector = document.querySelector('select[aria-label="Link existing bug"]');
+  await act(async () => {
+    selector.value = 'bug:0';
+    selector.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  assert.deepEqual(latest.bugKeys, ['bug:1', 'bug:0']);
+  const recipient = document.querySelector('select[aria-label="Bug receiving the note"]');
+  await act(async () => {
+    recipient.value = 'bug:1';
+    recipient.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  await act(async () => button('Share latest note with bug').click());
+  assert.deepEqual(shared, ['cases', 'case', 'bug:1']);
+  const result = document.querySelector('select[aria-label="Case result: Local search"]');
+  await act(async () => {
+    result.value = 'passed';
+    result.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  assert.equal(latest.result, 'passed');
+  assert.equal(bugs[0].state, 'active');
+  assert.equal(bugs[1].state, 'ready_retest');
+  await act(async () => document.querySelector('button[aria-label="Unlink 398626"]').click());
+  await act(async () => document.querySelector('button[aria-label="Unlink 398624"]').click());
+  assert.deepEqual(latest.bugKeys, []);
+  assert.match(document.querySelector('.case-linked-bugs').textContent, /no linked bugs/);
+});

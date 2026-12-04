@@ -402,3 +402,64 @@ test('PostgreSQL imports case lists concurrently without duplicates and keeps lo
   assert.equal(kept.note, 'Retain this result');
   await post(other, path, input).expect(404);
 });
+
+test('PostgreSQL persists multiple bug links per case and unlinking does not delete bugs or change results', async () => {
+  const project = (await post(owner, '/api/projects', { title: 'Multiple bugs' }).expect(201)).body;
+  const bugPage = (
+    await post(owner, `/api/projects/${project.id}/pages`, {
+      title: 'Bugs',
+      blocks: [
+        {
+          id: randomUUID(),
+          type: 'qa',
+          kind: 'bugs',
+          title: 'Bugs',
+          rows: ['398624', '398626'].map((id) => ({
+            id: randomUUID(),
+            title: `Bug ${id}`,
+            workItemId: id,
+            status: 'BUG',
+          })),
+        },
+      ],
+    }).expect(201)
+  ).body;
+  const keys = bugPage.blocks[0].rows.map((row) => row.bugKey);
+  let page = (
+    await post(owner, `/api/projects/${project.id}/pages`, {
+      title: 'Feature',
+      blocks: [
+        {
+          id: randomUUID(),
+          type: 'qa',
+          kind: 'cases',
+          title: 'Cases',
+          rows: [
+            {
+              id: randomUUID(),
+              reference: 'MTC_FT_005',
+              sourceCaseId: '397932',
+              result: 'failed',
+              bugKeys: keys,
+            },
+          ],
+        },
+      ],
+    }).expect(201)
+  ).body;
+  let report = bugReport((await owner.get(`/api/projects/${project.id}`).expect(200)).body.pages);
+  assert.deepEqual(
+    ['398624', '398626'].map((id) => report.find((bug) => bug.workItemId === id).cases.length),
+    [1, 1],
+  );
+  assert.equal(page.blocks[0].rows[0].result, 'failed');
+  page.blocks[0].rows[0].bugKeys = [keys[1]];
+  page = (await owner.put(`/api/pages/${page.id}`).set(headers).send(page).expect(200)).body;
+  report = bugReport((await owner.get(`/api/projects/${project.id}`).expect(200)).body.pages);
+  assert.deepEqual(
+    ['398624', '398626'].map((id) => report.find((bug) => bug.workItemId === id).cases.length),
+    [0, 1],
+  );
+  assert.equal(page.blocks[0].rows[0].result, 'failed');
+  assert.deepEqual(page.blocks[0].rows[0].bugKeys, [keys[1]]);
+});

@@ -117,6 +117,7 @@ export const qaRowSchema = z
     storyId: z.string().max(100).optional(),
     storyUrl: z.union([z.literal(''), safeUrl]).optional(),
     bugKey: z.string().max(2500).optional(),
+    bugKeys: z.array(z.string().min(1).max(2500)).max(100).optional(),
     bugVersion: z.number().int().positive().optional(),
     state: z.enum(bugStates).optional(),
     classification: z.string().max(200).default(''),

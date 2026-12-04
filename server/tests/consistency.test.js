@@ -336,3 +336,187 @@ test('legacy migration snapshots preserve every field, flag conflicting sources 
   );
   assert.deepEqual(Object.keys(stored[1].rows[0]).sort(), ['bugKey', 'id']);
 });
+
+test('a failed manual case retains two bugs, independent outcomes, per-bug notes and reversible links', async (t) => {
+  const { app, owner, outsider, project, add, get, block } = await context(t);
+  const ids = ['398624', '398626'];
+  await add('Bugs', [
+    block(
+      'bugs',
+      ids.map((id, index) => ({
+        id: randomUUID(),
+        workItemId: id,
+        title: index ? 'English empty-results message' : 'Missing Local option',
+        url: `https://dev.azure.com/org/project/_workitems/edit/${id}`,
+        status: 'BUG',
+        note: `Original ${id}`,
+      })),
+    ),
+  ]);
+  const bugs = bugReport((await get()).pages).sort((a, b) =>
+    a.workItemId.localeCompare(b.workItemId),
+  );
+  const keys = bugs.map((bug) => bug.key);
+  let page = await add('Feature', [
+    block('cases', [
+      {
+        id: randomUUID(),
+        reference: 'MTC_FT_005',
+        title: 'Local search',
+        sourceCaseId: '397932',
+        result: 'failed',
+        status: 'FAIL',
+        bugKey: keys[0],
+        note: 'Still failing',
+        history: 'Keep history',
+      },
+    ]),
+  ]);
+  const row = () => page.blocks[0].rows[0];
+  const save = async () => {
+    page = (await owner.put(`/api/pages/${page.id}`).set(headers).send(page).expect(200)).body;
+  };
+  // Old single-bug records are projected as a list without requiring a database migration.
+  assert.deepEqual(row().bugKeys, [keys[0]]);
+  row().bugKeys.push(keys[1], keys[1]);
+  await save();
+  assert.deepEqual(row().bugKeys, keys);
+  assert.deepEqual(
+    row().defects.map((bug) => bug.workItemId),
+    ids,
+  );
+  let report = bugReport((await get()).pages).sort((a, b) =>
+    a.workItemId.localeCompare(b.workItemId),
+  );
+  assert.deepEqual(
+    report.map((bug) => bug.cases.length),
+    [1, 1],
+  );
+  assert.ok(report.every((bug) => bug.cases[0].result === 'failed'));
+  const shared = { pageId: page.id, blockId: page.blocks[0].id, rowId: row().id, bugKey: keys[1] };
+  await outsider
+    .post(`/api/projects/${project.id}/bugs/share-note`)
+    .set(headers)
+    .send(shared)
+    .expect(404);
+  await owner
+    .post(`/api/projects/${project.id}/bugs/share-note`)
+    .set(headers)
+    .send({ ...shared, bugKey: undefined })
+    .expect(404);
+  await owner
+    .post(`/api/projects/${project.id}/bugs/share-note`)
+    .set(headers)
+    .send(shared)
+    .expect(200);
+  report = bugReport((await get()).pages).sort((a, b) => a.workItemId.localeCompare(b.workItemId));
+  assert.equal(report[0].note, 'Original 398624');
+  assert.match(report[1].note, /Still failing/);
+  const changed = (
+    await owner
+      .put(`/api/projects/${project.id}/bugs`)
+      .set(headers)
+      .send({
+        key: keys[0],
+        revision: report[0].revision,
+        title: report[0].title,
+        state: 'closed',
+        note: report[0].note,
+        history: 'Validated fix',
+      })
+      .expect(200)
+  ).body;
+  page = changed.pages.find((p) => p.id === page.id);
+  assert.equal(row().result, 'failed');
+  assert.deepEqual(
+    row().defects.map((bug) => bug.state),
+    ['closed', 'active'],
+  );
+  const stale = structuredClone(page);
+  row().bugKeys = [keys[1]]; // The stale singular projection must not reattach the first bug.
+  await save();
+  assert.deepEqual(row().bugKeys, [keys[1]]);
+  report = bugReport((await get()).pages).sort((a, b) => a.workItemId.localeCompare(b.workItemId));
+  assert.deepEqual(
+    report.map((bug) => bug.cases.length),
+    [0, 1],
+  );
+  await owner.put(`/api/pages/${page.id}`).set(headers).send(stale).expect(409);
+  row().bugKeys = [];
+  await save();
+  assert.equal(row().defect, undefined);
+  assert.deepEqual(row().defects, []);
+  await save();
+  assert.ok(
+    bugReport((await get()).pages)
+      .sort((a, b) => a.workItemId.localeCompare(b.workItemId))
+      .every((bug) => bug.cases.length === 0),
+  );
+  assert.equal(row().result, 'failed');
+  assert.equal(row().history, 'Keep history');
+  const stored = JSON.parse(
+    app.locals.db.prepare('SELECT blocks FROM pages WHERE id = ?').get(page.id).blocks,
+  )[0].rows[0];
+  assert.equal(stored.defects, undefined);
+  assert.equal(
+    app.locals.db
+      .prepare('SELECT count(*) AS n FROM project_bugs WHERE project_id = ?')
+      .get(project.id).n,
+    2,
+  );
+  // Duplicating a page preserves both relationships while the case remains independently failed.
+  row().bugKeys = keys;
+  await save();
+  const copy = await owner
+    .post(`/api/pages/${page.id}/duplicate`)
+    .set(headers)
+    .send({})
+    .expect(201);
+  assert.deepEqual(copy.body.blocks[0].rows[0].bugKeys, keys);
+  assert.ok(
+    bugReport((await get()).pages)
+      .sort((a, b) => a.workItemId.localeCompare(b.workItemId))
+      .every((bug) => bug.cases.length === 2),
+  );
+  const duplicated = (
+    await owner.post(`/api/projects/${project.id}/duplicate`).set(headers).send({}).expect(201)
+  ).body;
+  const duplicatedPages = (await owner.get(`/api/projects/${duplicated.id}`).expect(200)).body
+    .pages;
+  assert.ok(bugReport(duplicatedPages).every((bug) => bug.cases.length === 2));
+  assert.ok(
+    duplicatedPages
+      .filter((p) => p.blocks.some((b) => b.kind === 'cases'))
+      .every((p) => p.blocks[0].rows[0].result === 'failed'),
+  );
+});
+
+test('a case cannot link bugs from another project and invalid batches do not drop existing links', async (t) => {
+  const { owner, project, add, get, block } = await context(t);
+  const source = await add('Bugs', [
+    block('bugs', [{ id: randomUUID(), title: 'Local', status: 'BUG' }]),
+  ]);
+  const key = source.blocks[0].rows[0].bugKey;
+  const page = await add('Feature', [
+    block('cases', [{ id: randomUUID(), title: 'Case', result: 'failed', bugKeys: [key] }]),
+  ]);
+  const foreign = (
+    await owner.post('/api/projects').set(headers).send({ title: 'Another project' }).expect(201)
+  ).body;
+  const elsewhere = (
+    await owner
+      .post(`/api/projects/${foreign.id}/pages`)
+      .set(headers)
+      .send({
+        title: 'Bugs',
+        blocks: [block('bugs', [{ id: randomUUID(), title: 'Foreign', status: 'BUG' }])],
+      })
+      .expect(201)
+  ).body;
+  page.blocks[0].rows[0].bugKeys.push(elsewhere.blocks[0].rows[0].bugKey);
+  await owner.put(`/api/pages/${page.id}`).set(headers).send(page).expect(404);
+  const saved = (await get()).pages.find((p) => p.id === page.id);
+  assert.deepEqual(saved.blocks[0].rows[0].bugKeys, [key]);
+  assert.equal(saved.version, page.version);
+  assert.equal(bugReport((await get()).pages).length, 1);
+});
