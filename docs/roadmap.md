@@ -52,3 +52,5 @@ La versión 1.0.0.3 incorpora Inicio con trabajo diario, tareas con dependencias
 La versión 1.0.0.4 añade la carga masiva de listas de casos sin pasos, desde una consulta puntual de Azure Test Plans, CSV/TSV o pegado, con deduplicación y conservación de estados. La conexión persistente con Microsoft Entra y la sincronización de resultados de Azure continúan pendientes. Consulta sus [notas de versión](release-1.0.0.4.md).
 
 La versión 1.0.0.5 incorpora varios bugs por caso QA, detalle de cada vínculo y conteos por bug, con resultados de ejecución independientes. Consulta sus [notas de versión](release-1.0.0.5.md).
+
+La versión 1.0.0.6 corrige notas con colores RGB, navegación después del guardado, controles del editor y organización en móvil. Añade acento de interfaz por cuenta con contraste ajustado. Consulta las [notas de versión](release-1.0.0.6.md).

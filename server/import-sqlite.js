@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 // Import application content only. Sessions and pending codes never leave the source database.
 export async function importSQLite(source, destination) {
   const version = source.prepare('PRAGMA user_version').get().user_version;
-  if (version > 5) throw new Error('UNSUPPORTED_SQLITE_VERSION');
+  if (version > 6) throw new Error('UNSUPPORTED_SQLITE_VERSION');
   let users, projects, pages;
   const extra = {};
   source.exec('BEGIN');
@@ -28,8 +28,8 @@ export async function importSQLite(source, destination) {
       await destination
         .prepare(
           `INSERT INTO users
-      (id, email, password_hash, name, avatar, language, theme, created_at, email_verified_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, email, password_hash, name, avatar, language, theme, created_at, email_verified_at, accent)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           user.id,
@@ -41,6 +41,7 @@ export async function importSQLite(source, destination) {
           user.theme,
           user.created_at,
           user.email_verified_at || null,
+          user.accent || '#2383e2',
         );
     for (const project of projects)
       await destination

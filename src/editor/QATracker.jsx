@@ -275,66 +275,71 @@ export default function QATracker({
               ))}
             </select>
           </label>
-          <input
-            aria-label={t('savedViewName')}
-            placeholder={t('savedViewName')}
-            maxLength={60}
-            value={viewName}
-            onChange={(e) => setViewName(e.target.value)}
-          />
-          <button
-            className="button secondary"
-            disabled={!viewName.trim() || viewBusy}
-            onClick={async () => {
-              setViewBusy(true);
-              setViewError('');
-              try {
-                await onWorkspace({
-                  type: 'save-view',
-                  blockId: block.id,
-                  id: crypto.randomUUID(),
-                  name: viewName,
-                  query,
-                  status,
-                  preset,
-                });
-                setViewName('');
-              } catch (error) {
-                setViewError(error.message);
-              } finally {
-                setViewBusy(false);
-              }
-            }}
-          >
-            {t('saveView')}
-          </button>
-          {selectedView && (
-            <button
-              className="text-link"
-              disabled={viewBusy}
-              onClick={async () => {
-                setViewBusy(true);
-                setViewError('');
-                try {
-                  await onWorkspace({ type: 'delete-view', id: selectedView });
-                  setSelectedView('');
-                } catch (error) {
-                  setViewError(error.message);
-                } finally {
-                  setViewBusy(false);
-                }
-              }}
-            >
-              {t('deleteView')}
-            </button>
-          )}
-          <small>{t('savedViewHelp')}</small>
+          <details className="saved-view-actions">
+            <summary>{t('saveView')}</summary>
+            <div>
+              <input
+                aria-label={t('savedViewName')}
+                placeholder={t('savedViewName')}
+                maxLength={60}
+                value={viewName}
+                onChange={(e) => setViewName(e.target.value)}
+              />
+              <button
+                className="button secondary"
+                disabled={!viewName.trim() || viewBusy}
+                onClick={async () => {
+                  setViewBusy(true);
+                  setViewError('');
+                  try {
+                    await onWorkspace({
+                      type: 'save-view',
+                      blockId: block.id,
+                      id: crypto.randomUUID(),
+                      name: viewName,
+                      query,
+                      status,
+                      preset,
+                    });
+                    setViewName('');
+                  } catch (error) {
+                    setViewError(error.message);
+                  } finally {
+                    setViewBusy(false);
+                  }
+                }}
+              >
+                {t('saveView')}
+              </button>
+              {selectedView && (
+                <button
+                  className="text-link"
+                  disabled={viewBusy}
+                  onClick={async () => {
+                    setViewBusy(true);
+                    setViewError('');
+                    try {
+                      await onWorkspace({ type: 'delete-view', id: selectedView });
+                      setSelectedView('');
+                    } catch (error) {
+                      setViewError(error.message);
+                    } finally {
+                      setViewBusy(false);
+                    }
+                  }}
+                >
+                  {t('deleteView')}
+                </button>
+              )}
+              <small>{t('savedViewHelp')}</small>
+            </div>
+          </details>
           <ErrorMessage error={viewError} t={t} />
         </div>
       )}
       {!isBug && (
         <>
-          <p className="qa-selection-help">{t('qaSelectionHelp')}</p>
+          {selectedIds.size > 0 && <p className="qa-selection-help">{t('qaSelectionHelp')}</p>}
           {selectedIds.size > 0 && (
             <div className="qa-bulk-bar" role="region" aria-label={t('qaBulkActions')}>
               <strong role="status">{t('qaSelectedCount', { count: selectedIds.size })}</strong>

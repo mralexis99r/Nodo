@@ -25,6 +25,8 @@ import {
   X,
 } from 'lucide-react';
 import { api } from './api';
+import { accentTheme, defaultAccent } from '../shared/appearance';
+import AccentPicker from './AccentPicker';
 import { translate, statusKeys } from './i18n';
 import {
   ColorPicker,
@@ -131,7 +133,9 @@ export default function App() {
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
-  }, [resolvedTheme]);
+    for (const [key, value] of Object.entries(accentTheme(user?.accent, resolvedTheme)))
+      document.documentElement.style.setProperty(key, value);
+  }, [resolvedTheme, user?.accent]);
   useEffect(() => {
     async function change() {
       const next = readRoute();
@@ -190,6 +194,7 @@ export default function App() {
         avatar: user.avatar,
         language: user.language,
         theme: user.theme,
+        accent: user.accent || defaultAccent,
         ...patch,
       },
     });
@@ -1350,12 +1355,18 @@ function Profile({ t, user, updateProfile, notify }) {
     avatar: user.avatar,
     language: user.language,
     theme: user.theme,
+    accent: user.accent || defaultAccent,
   });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   useEffect(() => {
-    setInput((s) => ({ ...s, language: user.language, theme: user.theme }));
-  }, [user.language, user.theme]);
+    setInput((s) => ({
+      ...s,
+      language: user.language,
+      theme: user.theme,
+      accent: user.accent || defaultAccent,
+    }));
+  }, [user.language, user.theme, user.accent]);
   return (
     <div className="page profile-page">
       <div className="page-heading">
@@ -1437,6 +1448,13 @@ function Profile({ t, user, updateProfile, notify }) {
               ))}
             </select>
           </div>
+          <h3 className="appearance-heading">{t('accentColor')}</h3>
+          <AccentPicker
+            value={input.accent}
+            onChange={(accent) => setInput({ ...input, accent })}
+            theme={input.theme === 'system' ? document.documentElement.dataset.theme : input.theme}
+            t={t}
+          />
         </section>
         <ErrorMessage error={error} t={t} />
         <button className="button primary" disabled={busy || !input.name.trim()}>

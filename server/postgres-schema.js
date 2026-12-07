@@ -13,7 +13,7 @@ export async function initializePostgres(db) {
     const current = await db
       .prepare('SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations')
       .get();
-    if (current.version > 4) throw new Error('UNSUPPORTED_DATABASE_VERSION');
+    if (current.version > 5) throw new Error('UNSUPPORTED_DATABASE_VERSION');
     if (current.version < 1) {
       const statements = [
         `CREATE TABLE users (
@@ -69,6 +69,12 @@ export async function initializePostgres(db) {
       await db.prepare(workspaceSchema).run();
       await db
         .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (4, ?)')
+        .run(new Date().toISOString());
+    }
+    if (current.version < 5) {
+      await db.prepare("ALTER TABLE users ADD COLUMN accent TEXT NOT NULL DEFAULT '#2383e2'").run();
+      await db
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (5, ?)')
         .run(new Date().toISOString());
     }
   });

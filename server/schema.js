@@ -3,6 +3,7 @@ import { qaStatuses } from '../shared/qa.js';
 import { workAreas, workTypes } from '../shared/catalogs.js';
 import { normalizeWorkItem } from '../shared/work-links.js';
 import { caseResults, caseDispositions, bugStates } from '../shared/qa-model.js';
+import { validTextColor } from '../shared/text-color.js';
 
 export const icons = [
   'layers',
@@ -30,7 +31,7 @@ export const safeUrl = z
       return false;
     }
   }, 'INVALID_URL');
-const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const color = z.string().max(80).refine(validTextColor, 'INVALID_COLOR');
 const mark = z.object({
   type: z.enum(['bold', 'italic', 'underline', 'strike', 'code', 'link', 'textStyle', 'highlight']),
   attrs: z
@@ -268,6 +269,10 @@ export const profileSchema = z.object({
   avatar: z.enum(icons),
   language: z.enum(['es', 'en']),
   theme: z.enum(['light', 'dark', 'system']),
+  accent: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
 });
 export const credentialsSchema = z.object({
   email: z

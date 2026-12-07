@@ -6,6 +6,14 @@ import { qaMessages } from './qa-i18n.js';
 import { catalogMessages } from './catalog-i18n.js';
 export const messages = {
   es: {
+    moreBlocks: 'Otros bloques',
+    importOptions: 'Importar casos',
+    accentColor: 'Color de la interfaz',
+    customColor: 'Personalizado',
+    accentPreview: 'Vista previa',
+    accentHelp:
+      'Se aplica a botones, enlaces y foco. El contraste se ajusta para mantener la lectura.',
+    accentNames: { 0: 'Azul', 1: 'Violeta', 2: 'Verde', 3: 'Ámbar', 4: 'Rosa', 5: 'Pizarra' },
     ...feedbackMessages.es,
     ...dailyMessages.es,
     ...caseListMessages.es,
@@ -285,8 +293,9 @@ export const messages = {
       NETWORK_ERROR: 'No pudimos conectar con el servidor.',
       INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
       EMAIL_EXISTS: 'Ya existe una cuenta con este correo.',
-      INVALID_INPUT:
-        'Revisa los campos. La contraseña debe tener al menos 10 caracteres y el enlace debe ser válido.',
+      INVALID_INPUT: 'Hay un campo con un valor no válido. Revisa los datos e inténtalo de nuevo.',
+      INVALID_PAGE_INPUT:
+        'No se pudo guardar la página. Revisa los enlaces y formatos del contenido; tus cambios siguen en esta ventana.',
       UNAUTHENTICATED: 'Tu sesión terminó. Vuelve a iniciar sesión.',
       NOT_FOUND: 'Este contenido no está disponible.',
       TOO_MANY_ATTEMPTS: 'Demasiados intentos. Inténtalo en 15 minutos.',
@@ -298,6 +307,13 @@ export const messages = {
     },
   },
   en: {
+    moreBlocks: 'More blocks',
+    importOptions: 'Import cases',
+    accentColor: 'Interface color',
+    customColor: 'Custom',
+    accentPreview: 'Preview',
+    accentHelp: 'Applies to buttons, links and focus. Contrast is adjusted to keep text readable.',
+    accentNames: { 0: 'Blue', 1: 'Violet', 2: 'Green', 3: 'Amber', 4: 'Rose', 5: 'Slate' },
     ...feedbackMessages.en,
     ...dailyMessages.en,
     ...caseListMessages.en,
@@ -573,8 +589,9 @@ export const messages = {
       NETWORK_ERROR: 'We could not connect to the server.',
       INVALID_CREDENTIALS: 'The email or password is incorrect.',
       EMAIL_EXISTS: 'An account with this email already exists.',
-      INVALID_INPUT:
-        'Check the fields. Passwords need at least 10 characters and links must be valid.',
+      INVALID_INPUT: 'A field has an invalid value. Review the data and try again.',
+      INVALID_PAGE_INPUT:
+        'The page could not be saved. Check content links and formatting; your changes are still in this window.',
       UNAUTHENTICATED: 'Your session ended. Please sign in again.',
       NOT_FOUND: 'This content is not available.',
       TOO_MANY_ATTEMPTS: 'Too many attempts. Try again in 15 minutes.',

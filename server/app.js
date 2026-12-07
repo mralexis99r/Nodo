@@ -46,13 +46,14 @@ import { fetchCaseList } from './azure-case-list.js';
 const scrypt = promisify(scryptCallback);
 const now = () => new Date().toISOString();
 const hash = (value) => createHash('sha256').update(value).digest('hex');
-const publicUser = ({ id, name, email, avatar, language, theme }) => ({
+const publicUser = ({ id, name, email, avatar, language, theme, accent }) => ({
   id,
   name,
   email,
   avatar,
   language,
   theme,
+  accent: accent || '#2383e2',
 });
 const parsePage = (row) => ({
   ...row,
@@ -257,8 +258,17 @@ export function createApp({
   app.patch('/api/me', async (req, res) => {
     const input = profileSchema.parse(req.body);
     await db
-      .prepare('UPDATE users SET name = ?, avatar = ?, language = ?, theme = ? WHERE id = ?')
-      .run(input.name, input.avatar, input.language, input.theme, req.user.id);
+      .prepare(
+        'UPDATE users SET name = ?, avatar = ?, language = ?, theme = ?, accent = ? WHERE id = ?',
+      )
+      .run(
+        input.name,
+        input.avatar,
+        input.language,
+        input.theme,
+        input.accent || req.user.accent || '#2383e2',
+        req.user.id,
+      );
     res.json(publicUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)));
   });
 

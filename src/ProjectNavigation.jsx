@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Star } from 'lucide-react';
 import { Icon, IconButton, Progress } from './ui';
 import { pageSection } from '../shared/daily-work';
@@ -31,6 +31,22 @@ export default function ProjectNavigation({
   locale,
   t,
 }) {
+  const [compact, setCompact] = useState(
+    () => window.matchMedia?.('(max-width: 800px)').matches || false,
+  );
+  const [expanded, setExpanded] = useState(
+    () => !(window.matchMedia?.('(max-width: 800px)').matches || false),
+  );
+  useEffect(() => {
+    const media = window.matchMedia?.('(max-width: 800px)');
+    if (!media) return;
+    const update = () => {
+      setCompact(media.matches);
+      setExpanded(!media.matches);
+    };
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [query, setQuery] = useState(''),
     [order, setOrder] = useState('position'),
     [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -53,72 +69,93 @@ export default function ProjectNavigation({
     );
   return (
     <aside className="module-navigator" aria-label={t('features')}>
-      <input
-        aria-label={t('moduleSearch')}
-        placeholder={t('moduleSearch')}
-        value={query}
-        maxLength={120}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <select
-        aria-label={t('moduleOrder')}
-        value={order}
-        onChange={(e) => setOrder(e.target.value)}
+      <details
+        className="module-navigation-panel"
+        open={expanded}
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
-        {['position', 'name', 'updated'].map((key) => (
-          <option value={key} key={key}>
-            {t(`moduleSort.${key}`)}
-          </option>
-        ))}
-      </select>
-      <label className="module-favorites-filter">
-        <input
-          type="checkbox"
-          checked={favoritesOnly}
-          onChange={(e) => setFavoritesOnly(e.target.checked)}
-        />
-        {t('moduleFavoritesOnly')}
-      </label>
-      <div className="module-list">
-        {visible.map((page) => {
-          const summary = summarize([page]);
-          return (
-            <div
-              className={`module-item ${page.id === selectedId ? 'selected' : ''}`}
-              key={page.id}
-            >
-              <button
-                className="module-open"
-                aria-current={page.id === selectedId ? 'page' : undefined}
-                onClick={() => onSelect(page.id)}
-              >
-                <Icon name={page.icon} size={16} />
-                <span>{pageTitle(page, locale)}</span>
-              </button>
-              <IconButton
-                label={`${t(favorites.has(page.id) ? 'unfavorite' : 'favorite')}: ${pageTitle(page, locale)}`}
-                onClick={() => onFavorite(page.id, !favorites.has(page.id))}
-              >
-                <Star size={14} className={favorites.has(page.id) ? 'star-filled' : ''} />
-              </IconButton>
-              {section === 'modules' && (
-                <div className="module-item-progress">
-                  <Progress value={summary.progress} color={summary.blocked ? 'orange' : 'blue'} />
-                  <small>
-                    {summary.progress}% / {t('tasksCount', { count: summary.taskCount })} /{' '}
-                    {t('casesCount', { count: summary.caseCount })}
-                  </small>
+        <summary>
+          {pages.find((page) => page.id === selectedId)
+            ? pageTitle(
+                pages.find((page) => page.id === selectedId),
+                locale,
+              )
+            : t('features')}
+        </summary>
+        <div className="module-navigation-controls">
+          <input
+            aria-label={t('moduleSearch')}
+            placeholder={t('moduleSearch')}
+            value={query}
+            maxLength={120}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            aria-label={t('moduleOrder')}
+            value={order}
+            onChange={(e) => setOrder(e.target.value)}
+          >
+            {['position', 'name', 'updated'].map((key) => (
+              <option value={key} key={key}>
+                {t(`moduleSort.${key}`)}
+              </option>
+            ))}
+          </select>
+          <label className="module-favorites-filter">
+            <input
+              type="checkbox"
+              checked={favoritesOnly}
+              onChange={(e) => setFavoritesOnly(e.target.checked)}
+            />
+            {t('moduleFavoritesOnly')}
+          </label>
+          <div className="module-list">
+            {visible.map((page) => {
+              const summary = summarize([page]);
+              return (
+                <div
+                  className={`module-item ${page.id === selectedId ? 'selected' : ''}`}
+                  key={page.id}
+                >
+                  <button
+                    className="module-open"
+                    aria-current={page.id === selectedId ? 'page' : undefined}
+                    onClick={() => {
+                      if (compact) setExpanded(false);
+                      onSelect(page.id);
+                    }}
+                  >
+                    <Icon name={page.icon} size={16} />
+                    <span>{pageTitle(page, locale)}</span>
+                  </button>
+                  <IconButton
+                    label={`${t(favorites.has(page.id) ? 'unfavorite' : 'favorite')}: ${pageTitle(page, locale)}`}
+                    onClick={() => onFavorite(page.id, !favorites.has(page.id))}
+                  >
+                    <Star size={14} className={favorites.has(page.id) ? 'star-filled' : ''} />
+                  </IconButton>
+                  {section === 'modules' && (
+                    <div className="module-item-progress">
+                      <Progress
+                        value={summary.progress}
+                        color={summary.blocked ? 'orange' : 'blue'}
+                      />
+                      <small>
+                        {summary.progress}% <span>{t('qaResolved')}</span>
+                      </small>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          );
-        })}
-        {!visible.length && <p className="muted">{t('moduleEmpty')}</p>}
-      </div>
-      <button className="button secondary" onClick={onNew}>
-        <Plus size={15} />
-        {t('moduleNew')}
-      </button>
+              );
+            })}
+            {!visible.length && <p className="muted">{t('moduleEmpty')}</p>}
+          </div>
+          <button className="button secondary" onClick={onNew}>
+            <Plus size={15} />
+            {t('moduleNew')}
+          </button>
+        </div>
+      </details>
     </aside>
   );
 }

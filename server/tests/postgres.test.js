@@ -463,3 +463,47 @@ test('PostgreSQL persists multiple bug links per case and unlinking does not del
   assert.equal(page.blocks[0].rows[0].result, 'failed');
   assert.deepEqual(page.blocks[0].rows[0].bugKeys, [keys[1]]);
 });
+
+test('PostgreSQL persists personal accents and colored notes without losing existing case data', async () => {
+  const user = (await owner.get('/api/me').expect(200)).body;
+  await owner
+    .patch('/api/me')
+    .set(headers)
+    .send({ ...user, accent: '#278366' })
+    .expect(200);
+  assert.equal((await owner.get('/api/me').expect(200)).body.accent, '#278366');
+  assert.equal((await other.get('/api/me').expect(200)).body.accent, '#2383e2');
+  const content = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'Colored note',
+            marks: [{ type: 'textStyle', attrs: { color: 'rgb(35, 131, 226)' } }],
+          },
+        ],
+      },
+    ],
+  };
+  const page = (
+    await post(owner, `/api/projects/${projectId}/pages`, {
+      title: 'Notes',
+      blocks: [{ id: randomUUID(), type: 'text', content }],
+    }).expect(201)
+  ).body;
+  const saved = (
+    await owner
+      .put(`/api/pages/${page.id}`)
+      .set(headers)
+      .send({ ...page, title: 'Updated note' })
+      .expect(200)
+  ).body;
+  assert.deepEqual(saved.blocks[0].content, content);
+  const reloaded = (await owner.get(`/api/projects/${projectId}`).expect(200)).body.pages.find(
+    (p) => p.id === page.id,
+  );
+  assert.deepEqual(reloaded.blocks[0].content, content);
+});

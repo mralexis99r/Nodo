@@ -1,9 +1,11 @@
 import { useEditor, EditorContent, useEditorState } from '@tiptap/react';
+import { useEffect } from 'react';
 import StarterKit from '@tiptap/starter-kit';
 import { Color, TextStyle } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
 import { Bold, Heading2, Highlighter, Italic, List, Redo2, Undo2 } from 'lucide-react';
 import { IconButton } from '../ui';
+import { validUrl } from '../api';
 
 export default function RichText({ value, onChange, t }) {
   const editor = useEditor({
@@ -13,6 +15,7 @@ export default function RichText({ value, onChange, t }) {
         link: {
           openOnClick: false,
           protocols: ['http', 'https'],
+          isAllowedUri: (url) => validUrl(url),
           HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' },
         },
       }),
@@ -32,6 +35,10 @@ export default function RichText({ value, onChange, t }) {
     onUpdate: ({ editor: current }) => onChange(current.getJSON()),
     immediatelyRender: false,
   });
+  useEffect(() => {
+    if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(value))
+      editor.commands.setContent(value, { emitUpdate: false });
+  }, [editor, value]);
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) =>
@@ -65,6 +72,7 @@ export default function RichText({ value, onChange, t }) {
             label={t(label)}
             className={active ? 'active' : ''}
             aria-pressed={active || false}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={action}
           >
             <Component size={15} />

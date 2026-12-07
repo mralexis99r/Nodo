@@ -69,6 +69,12 @@ export function openDatabase(filename) {
       db.exec(workspaceSchema);
       db.exec('PRAGMA user_version = 5');
     });
+  if (version < 6)
+    transaction(db, () => {
+      db.exec(
+        "ALTER TABLE users ADD COLUMN accent TEXT NOT NULL DEFAULT '#2383e2'; PRAGMA user_version = 6;",
+      );
+    });
   return db;
 }
 

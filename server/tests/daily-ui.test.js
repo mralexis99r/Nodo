@@ -40,7 +40,7 @@ async function screen(t) {
   await build({
     stdin: {
       contents:
-        "export {default as DailyWork} from './src/DailyWork.jsx'; export {default as TaskTable} from './src/editor/TaskTable.jsx'; export {default as QATracker} from './src/editor/QATracker.jsx'; export {default as CaseListImport} from './src/CaseListImport.jsx'; export {default as ImportProject} from './src/ImportProject.jsx'; export {default as Editor} from './src/editor/Editor.jsx';",
+        "export {default as DailyWork} from './src/DailyWork.jsx'; export {default as TaskTable} from './src/editor/TaskTable.jsx'; export {default as QATracker} from './src/editor/QATracker.jsx'; export {default as CaseListImport} from './src/CaseListImport.jsx'; export {default as ImportProject} from './src/ImportProject.jsx'; export {default as Editor} from './src/editor/Editor.jsx'; export {default as Project} from './src/Project.jsx'; export {default as AccentPicker} from './src/AccentPicker.jsx'; export {default as RichText} from './src/editor/RichText.jsx';",
       resolveDir: process.cwd(),
       loader: 'jsx',
     },
@@ -57,6 +57,8 @@ async function screen(t) {
   const root = createRoot(document.getElementById('root'));
   t.after(async () => {
     await act(async () => root.unmount());
+    // Tiptap defers editor destruction by one timer tick for React's strict-mode remounts.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     dom.window.close();
     for (const [key, value] of before) {
       if (value) Object.defineProperty(globalThis, key, value);
@@ -542,4 +544,153 @@ test('case details add and remove individual bugs, show all IDs and choose the n
   await act(async () => document.querySelector('button[aria-label="Unlink 398624"]').click());
   assert.deepEqual(latest.bugKeys, []);
   assert.match(document.querySelector('.case-linked-bugs').textContent, /no linked bugs/);
+});
+
+test('section navigation retries a failed save and keeps the draft until saving succeeds', async (t) => {
+  const { root, Project, t: tr, dom } = await screen(t);
+  const id = crypto.randomUUID();
+  let fail = true,
+    navigated = '',
+    caught = '',
+    puts = 0;
+  const content = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'Keep this pasted note',
+            marks: [{ type: 'textStyle', attrs: { color: 'rgb(212, 212, 212)' } }],
+          },
+        ],
+      },
+    ],
+  };
+  const data = {
+    id: 'project',
+    title: 'Example',
+    icon: 'code',
+    color: 'blue',
+    workspace: { favorites: [], views: [] },
+    pages: [
+      {
+        ...pageSchema.parse({
+          title: 'Feature',
+          blocks: [{ id: crypto.randomUUID(), type: 'text', content }],
+        }),
+        id,
+        version: 1,
+        bugRecords: [],
+      },
+    ],
+  };
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith('/translate-titles'))
+      return { ok: true, status: 200, json: async () => ({ pages: [], failures: [] }) };
+    if (options.method === 'PUT') {
+      puts++;
+      if (fail) return { ok: false, status: 400, json: async () => ({ error: 'INVALID_INPUT' }) };
+      const input = JSON.parse(options.body);
+      const valid = pageSchema.parse(input);
+      data.pages[0] = { ...data.pages[0], ...valid, version: data.pages[0].version + 1 };
+      return { ok: true, status: 200, json: async () => structuredClone(data.pages[0]) };
+    }
+    return { ok: true, status: 200, json: async () => structuredClone(data) };
+  };
+  const guard = { current: null };
+  await act(async () =>
+    root.render(
+      React.createElement(Project, {
+        projectId: 'project',
+        pageId: id,
+        t: tr,
+        locale: 'en',
+        navigate: async (route) => {
+          navigated = route;
+        },
+        refresh: 0,
+        invalidate: () => {},
+        run: async (fn) => {
+          try {
+            await fn();
+          } catch (error) {
+            caught = error.message;
+          }
+        },
+        saveGuard: guard,
+      }),
+    ),
+  );
+  await fill(dom, document.querySelector('input[aria-label="Page name"]'), 'Feature updated');
+  const tab = (name) =>
+    [...document.querySelectorAll('.project-sections button')].find(
+      (node) => node.textContent === name,
+    );
+  await act(async () => tab('Bugs').click());
+  assert.equal(navigated, '');
+  assert.equal(caught, 'INVALID_INPUT');
+  assert.equal(document.querySelector('input[aria-label="Page name"]').value, 'Feature updated');
+  assert.match(
+    document.querySelector('.page-editor').textContent,
+    /changes are still in this window/,
+  );
+  assert.doesNotMatch(document.querySelector('.page-editor').textContent, /Password/);
+  fail = false;
+  await act(async () => tab('Bugs').click());
+  assert.match(navigated, /section\/bugs$/);
+  assert.ok(puts >= 2);
+  assert.equal(data.pages[0].title, 'Feature updated');
+  assert.deepEqual(data.pages[0].blocks[0].content, content);
+  assert.equal(tab('Bugs').getAttribute('aria-current'), 'page');
+});
+
+test('accent picker previews custom colors and keeps the choice until explicitly saved', async (t) => {
+  const { root, AccentPicker, t: tr, dom } = await screen(t);
+  let chosen = '#2383e2';
+  function Harness() {
+    const [value, setValue] = useState(chosen);
+    return React.createElement(AccentPicker, {
+      value,
+      theme: 'dark',
+      t: tr,
+      onChange: (color) => {
+        chosen = color;
+        setValue(color);
+      },
+    });
+  }
+  await act(async () => root.render(React.createElement(Harness)));
+  await act(async () => document.querySelector('button[aria-label="Violet"]').click());
+  assert.equal(chosen, '#7c5cc4');
+  assert.equal(
+    document.querySelector('button[aria-label="Violet"]').getAttribute('aria-pressed'),
+    'true',
+  );
+  await fill(dom, document.querySelector('input[type="color"]'), '#11cc55');
+  assert.equal(chosen, '#11cc55');
+  assert.ok(document.querySelector('.accent-preview').style.getPropertyValue('--accent'));
+});
+
+test('rich text follows a clean server refresh without creating an extra edit', async (t) => {
+  const { root, RichText, t: tr } = await screen(t);
+  let edits = 0;
+  const doc = (text) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+  const props = {
+    value: doc('Saved note'),
+    onChange: () => {
+      edits++;
+    },
+    t: tr,
+  };
+  await act(async () => root.render(React.createElement(RichText, props)));
+  await act(async () =>
+    root.render(React.createElement(RichText, { ...props, value: doc('Refreshed note') })),
+  );
+  assert.equal(document.querySelector('.rich-text-content').textContent, 'Refreshed note');
+  assert.equal(edits, 0);
 });

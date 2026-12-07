@@ -230,40 +230,47 @@ export default function Project({
           {t('translationUnavailable')}
         </p>
       )}
-      <button
-        className="button secondary import-cases-button"
-        onClick={() =>
-          run(async () => {
-            if (saveGuard.current) await saveGuard.current();
-            setModal({ type: 'case-list' });
-          })
-        }
-      >
-        {t('caseListTitle')}
-      </button>
-      <button
-        className="button secondary import-cases-button"
-        onClick={() =>
-          run(async () => {
-            if (saveGuard.current) await saveGuard.current();
-            setModal({ type: 'import' });
-          })
-        }
-      >
-        {t('importCases')}
-      </button>
-      <ProjectSections
-        section={section}
-        t={t}
-        onSelect={(next) =>
-          run(async () => {
-            if (saveGuard.current) await saveGuard.current();
-            setSection(next);
-            const target = project.pages.find((p) => pageSection(p) === next);
-            await navigate(`project/${projectId}/${target?.id || 'overview'}/section/${next}`);
-          })
-        }
-      />
+      <div className="project-view-bar">
+        <ProjectSections
+          section={section}
+          t={t}
+          onSelect={(next) =>
+            run(async () => {
+              if (saveGuard.current) await saveGuard.current();
+              setSection(next);
+              const target = project.pages.find((p) => pageSection(p) === next);
+              await navigate(`project/${projectId}/${target?.id || 'overview'}/section/${next}`);
+            })
+          }
+        />
+        <details className="project-import">
+          <summary>{t('importOptions')}</summary>
+          <div className="import-options">
+            <button
+              className="button secondary import-cases-button"
+              onClick={() =>
+                run(async () => {
+                  if (saveGuard.current) await saveGuard.current();
+                  setModal({ type: 'case-list' });
+                })
+              }
+            >
+              {t('caseListTitle')}
+            </button>
+            <button
+              className="button secondary import-cases-button"
+              onClick={() =>
+                run(async () => {
+                  if (saveGuard.current) await saveGuard.current();
+                  setModal({ type: 'import' });
+                })
+              }
+            >
+              {t('importCases')}
+            </button>
+          </div>
+        </details>
+      </div>
       <div className="project-workspace">
         <ProjectNavigation
           pages={project.pages}

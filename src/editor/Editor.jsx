@@ -127,7 +127,7 @@ export default function Editor({
       .catch((err) => {
         if (mounted.current) {
           setSaveState('error');
-          setError(err.message);
+          setError(err.message === 'INVALID_INPUT' ? 'INVALID_PAGE_INPUT' : err.message);
         }
         throw err;
       })
@@ -442,19 +442,37 @@ export default function Editor({
         {[
           [Type, 'text', 'textBlock'],
           [Table2, 'table', 'tableBlock'],
-          [Table2, 'development', 'developmentTable'],
           [Table2, 'qa', 'qaCases'],
-          [Table2, 'qa-bugs', 'qaBugRegister'],
-          [BarChart3, 'report', 'reportBlock'],
-          [BarChart3, 'record-report', 'recordReportTitle'],
-          [BarChart3, 'bug-report', 'bugReport'],
-          [Link2, 'link', 'linkBlock'],
         ].map(([Component, type, label]) => (
           <button key={type} onClick={() => addBlock(type)}>
             <Component size={16} />
             {t(label)}
           </button>
         ))}
+        <details className="more-blocks">
+          <summary>{t('moreBlocks')}</summary>
+          <div>
+            {[
+              [Table2, 'development', 'developmentTable'],
+              [Table2, 'qa-bugs', 'qaBugRegister'],
+              [BarChart3, 'report', 'reportBlock'],
+              [BarChart3, 'record-report', 'recordReportTitle'],
+              [BarChart3, 'bug-report', 'bugReport'],
+              [Link2, 'link', 'linkBlock'],
+            ].map(([Component, type, label]) => (
+              <button
+                key={type}
+                onClick={(event) => {
+                  addBlock(type);
+                  event.currentTarget.closest('details').open = false;
+                }}
+              >
+                <Component size={16} />
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </details>
       </div>
       {modal === 'icon' && (
         <Modal title={t('icon')} t={t} onClose={() => setModal(null)}>

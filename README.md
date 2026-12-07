@@ -27,7 +27,7 @@ Copy-Item .env.example .env
 
 ## Incluido
 
-La entrega 1.0.0.5 permite vincular varios bugs a cada caso QA, mostrarlos en la tabla y quitar cada vínculo por separado sin cambiar el resultado del caso. Conserva la carga masiva de listas de casos sin pasos, el trabajo diario y los módulos. Consulta las [notas de versión](docs/release-1.0.0.5.md) y el [backlog del feedback](docs/feedback-backlog.md).
+La entrega 1.0.0.6 corrige el guardado de notas pegadas con colores, organiza las acciones y la navegación del espacio y permite guardar un acento de color personalizado en la cuenta. Conserva los varios bugs por caso, las listas de casos y el trabajo diario. Consulta las [notas de versión](docs/release-1.0.0.6.md) y el [backlog del feedback](docs/feedback-backlog.md).
 
 - Registro, acceso y cierre de sesión con cuentas independientes.
 - Verificación obligatoria por correo: código de seis dígitos, caducidad de 10 minutos y un solo uso; reenvíos con límites y anulación del código anterior.

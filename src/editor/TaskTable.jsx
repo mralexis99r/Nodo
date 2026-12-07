@@ -86,7 +86,7 @@ export default function TaskTable({ block, pages: projectPages, pageId, focusId,
           ))}
         </select>
       </label>
-      <div className="task-table-scroll">
+      <div className={`task-table-scroll ${!rows.length ? 'empty-task-table' : ''}`}>
         <table className="task-table daily-task-table">
           <thead>
             <tr>
