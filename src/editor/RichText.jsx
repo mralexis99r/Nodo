@@ -36,7 +36,7 @@ export default function RichText({ value, onChange, t }) {
     immediatelyRender: false,
   });
   useEffect(() => {
-    if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(value))
+    if (editor && !editor.state.doc.eq(editor.schema.nodeFromJSON(value)))
       editor.commands.setContent(value, { emitUpdate: false });
   }, [editor, value]);
   const state = useEditorState({
