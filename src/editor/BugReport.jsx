@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Bug, Plus } from 'lucide-react';
 import { bugReport } from '../../shared/bugs';
 import { azureWorkItemId } from '../../shared/work-links';
-import { bugStates, bugStateFromLegacy, legacyBugState, caseState } from '../../shared/qa-model';
+import {
+  bugStates,
+  bugStateFromLegacy,
+  legacyBugState,
+  caseState,
+  bugIsUnresolved,
+} from '../../shared/qa-model';
 import { ErrorMessage, External, Modal } from '../ui';
 import AuditHistory from './AuditHistory';
 
@@ -31,7 +37,7 @@ export default function BugReport({
   const filtered = bugs.filter(
     (bug) =>
       (filter === 'all' || filter === 'unresolved'
-        ? filter === 'all' || !['closed', 'cancelled'].includes(stateOf(bug))
+        ? filter === 'all' || bugIsUnresolved(bug)
         : stateOf(bug) === filter) &&
       [
         bug.title,
@@ -99,11 +105,15 @@ export default function BugReport({
               setPage(1);
             }}
           >
-            <option value="unresolved">{t('bugUnresolved')}</option>
-            <option value="all">{t('bugAll')}</option>
+            <option value="unresolved">
+              {t('bugUnresolved')} ({bugs.filter(bugIsUnresolved).length})
+            </option>
+            <option value="all">
+              {t('bugAll')} ({bugs.length})
+            </option>
             {bugStates.map((state) => (
               <option key={state} value={state}>
-                {t(`bugStates.${state}`)}
+                {t(`bugStates.${state}`)} ({bugs.filter((bug) => stateOf(bug) === state).length})
               </option>
             ))}
           </select>
@@ -154,7 +164,10 @@ export default function BugReport({
                   <button className="text-link" onClick={() => onNavigate(row.pageId)}>
                     {row.reference || row.title}
                   </button>{' '}
-                  / {t(`caseResults.${caseState(row).result}`)} / {row.pageTitle}
+                  / {t(`caseResults.${caseState(row).result}`)}
+                  {caseState(row).disposition !== 'active' &&
+                    ` / ${t(`caseDispositions.${caseState(row).disposition}`)}`}{' '}
+                  / {row.pageTitle}
                 </p>
               ))}
             </details>

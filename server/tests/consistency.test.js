@@ -17,6 +17,8 @@ test('execution, approval and resolved work use separate denominators and never 
   assert.equal(rows[3].result, 'review');
   assert.equal(result.passed, 1);
   assert.equal(result.executed, 2);
+  assert.equal(result.cancelled, 1);
+  assert.equal(result.excluded, 1);
   assert.equal(caseMetrics(rows.slice(4, 6)).approvalRate, null);
   assert.equal(caseMetrics([]).resolvedRate, null);
   const modern = summarizeQA([

@@ -3058,7 +3058,7 @@ kbd {
 }
 
 .report-clickable {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
 }
 .report-clickable > button {
   display: flex;

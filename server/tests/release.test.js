@@ -94,7 +94,16 @@ test('progress drill-down counts are disjoint and match both page and entire-pro
         id: 'qa',
         type: 'qa',
         kind: 'cases',
-        rows: ['PASS', 'BUG', 'FAIL', 'BLOQUEADO', 'PENDIENTE', 'EN VALIDACIÓN'].map((status) => ({
+        rows: [
+          'PASS',
+          'BUG',
+          'FAIL',
+          'BLOQUEADO',
+          'PENDIENTE',
+          'EN VALIDACIÓN',
+          'CANCELADO',
+          'NO APLICA',
+        ].map((status) => ({
           id: status,
           status,
         })),
@@ -103,7 +112,15 @@ test('progress drill-down counts are disjoint and match both page and entire-pro
   };
   const other = { id: 'b', title: 'B', blocks: [{ type: 'table', rows: [{ status: 'done' }] }] };
   const result = progressDetails({}, [page, other], page, 'page');
-  assert.deepEqual(result.counts, { todo: 1, progress: 1, blocked: 1, done: 1, failed: 2 });
+  assert.deepEqual(result.counts, {
+    todo: 1,
+    progress: 1,
+    blocked: 1,
+    done: 1,
+    failed: 2,
+    cancelled: 1,
+    excluded: 1,
+  });
   assert.equal(progressDetails({}, [page, other], page, 'project').counts.done, 2);
   assert.equal(
     Object.values(result.counts).reduce((a, b) => a + b),

@@ -12,6 +12,7 @@ import {
   caseState,
   caseBugKeys,
   bugStateFromLegacy,
+  bugIsUnresolved,
 } from '../../shared/qa-model';
 import { bugReport, externalBugKey } from '../../shared/bugs';
 import { applyWorkItemPatch, azureWorkItemId } from '../../shared/work-links';
@@ -625,13 +626,9 @@ export default function QATracker({
                 <p className="qa-provenance">
                   {t('originalState')}: {current.originalStatus ?? current.status}
                 </p>
-                {caseState(current).result === 'passed' &&
-                  relatedBugs.some(
-                    (bug) =>
-                      !['closed', 'cancelled'].includes(
-                        bug.state || bugStateFromLegacy(bug.status),
-                      ),
-                  ) && <p className="qa-warning">{t('reviewRelatedBug')}</p>}
+                {caseState(current).result === 'passed' && relatedBugs.some(bugIsUnresolved) && (
+                  <p className="qa-warning">{t('reviewRelatedBug')}</p>
+                )}
               </>
             )}
             {['classification', ...(!isBug ? ['automation'] : []), 'note'].map((field) => (

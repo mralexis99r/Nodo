@@ -27,7 +27,7 @@ Copy-Item .env.example .env
 
 ## Incluido
 
-La entrega 1.0.0.6 corrige el guardado de notas pegadas con colores, organiza las acciones y la navegación del espacio y permite guardar un acento de color personalizado en la cuenta. Conserva los varios bugs por caso, las listas de casos y el trabajo diario. Consulta las [notas de versión](docs/release-1.0.0.6.md) y el [backlog del feedback](docs/feedback-backlog.md).
+La entrega 1.0.0.7 separa Cancelados y No aplica en progreso, resumen QA y gráficas. El registro de bugs admite ambos estados con filtros y conteos propios, conservando los casos vinculados y sus resultados. Consulta las [notas de versión](docs/release-1.0.0.7.md) y el [backlog del feedback](docs/feedback-backlog.md).
 
 - Registro, acceso y cierre de sesión con cuentas independientes.
 - Verificación obligatoria por correo: código de seis dígitos, caducidad de 10 minutos y un solo uso; reenvíos con límites y anulación del código anterior.

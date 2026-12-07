@@ -464,6 +464,46 @@ test('PostgreSQL persists multiple bug links per case and unlinking does not del
   assert.deepEqual(page.blocks[0].rows[0].bugKeys, [keys[1]]);
 });
 
+test('PostgreSQL keeps cancelled and not applicable bugs distinct through saves and reloads', async () => {
+  const project = (await post(owner, '/api/projects', { title: 'Terminal bug states' }).expect(201))
+    .body;
+  const page = (
+    await post(owner, `/api/projects/${project.id}/pages`, {
+      title: 'Bugs',
+      blocks: [
+        {
+          id: randomUUID(),
+          type: 'qa',
+          kind: 'bugs',
+          title: 'Bugs',
+          rows: ['CANCELADO', 'NO APLICA'].map((status, index) => ({
+            id: randomUUID(),
+            title: `Terminal ${index}`,
+            status,
+          })),
+        },
+      ],
+    }).expect(201)
+  ).body;
+  let bugs = bugReport((await owner.get(`/api/projects/${project.id}`).expect(200)).body.pages);
+  assert.deepEqual(bugs.map((bug) => bug.state).sort(), ['cancelled', 'not_applicable']);
+  await owner.put(`/api/pages/${page.id}`).set(headers).send(page).expect(200);
+  const cancelled = bugs.find((bug) => bug.state === 'cancelled');
+  const input = {
+    key: cancelled.key,
+    revision: cancelled.revision,
+    title: cancelled.title,
+    state: 'not_applicable',
+    note: 'Does not apply',
+    history: '',
+  };
+  await other.put(`/api/projects/${project.id}/bugs`).set(headers).send(input).expect(404);
+  await owner.put(`/api/projects/${project.id}/bugs`).set(headers).send(input).expect(200);
+  bugs = bugReport((await owner.get(`/api/projects/${project.id}`).expect(200)).body.pages);
+  assert.ok(bugs.every((bug) => bug.state === 'not_applicable' && bug.status === 'NO APLICA'));
+  assert.equal(bugs.find((bug) => bug.key === cancelled.key).note, 'Does not apply');
+});
+
 test('PostgreSQL persists personal accents and colored notes without losing existing case data', async () => {
   const user = (await owner.get('/api/me').expect(200)).body;
   await owner

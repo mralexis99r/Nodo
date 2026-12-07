@@ -8,7 +8,17 @@ export const caseResults = [
   'review',
 ];
 export const caseDispositions = ['active', 'closed', 'cancelled', 'excluded'];
-export const bugStates = ['active', 'unconfirmed', 'ready_retest', 'fixed', 'closed', 'cancelled'];
+export const bugStates = [
+  'active',
+  'unconfirmed',
+  'ready_retest',
+  'fixed',
+  'closed',
+  'cancelled',
+  'not_applicable',
+];
+export const bugIsUnresolved = (bug) =>
+  !['closed', 'cancelled', 'not_applicable'].includes(bug.state || bugStateFromLegacy(bug.status));
 // An explicit empty list means unlinked; legacy projections must not restore a removed link.
 export const caseBugKeys = (row) => [
   ...new Set(
@@ -23,6 +33,7 @@ export const legacyBugState = (state) =>
     fixed: 'CORREGIDO',
     closed: 'CERRADO',
     cancelled: 'CANCELADO',
+    not_applicable: 'NO APLICA',
   })[state] || 'POR CONFIRMAR';
 export const bugStateFromLegacy = (status) =>
   ({
@@ -32,7 +43,7 @@ export const bugStateFromLegacy = (status) =>
     CORREGIDO: 'fixed',
     CERRADO: 'closed',
     CANCELADO: 'cancelled',
-    'NO APLICA': 'cancelled',
+    'NO APLICA': 'not_applicable',
     'EN VALIDACIÓN': 'ready_retest',
   })[status] || 'unconfirmed';
 
@@ -114,7 +125,8 @@ export function caseMetrics(rows) {
     review: count('review'),
     running: count('running'),
     notRun: count('not_run'),
-    excluded: rows.length - active.length,
+    cancelled: rows.filter((row) => caseState(row).disposition === 'cancelled').length,
+    excluded: rows.filter((row) => caseState(row).disposition === 'excluded').length,
     executed: passed + failed,
     resolved,
     executionRate: percentage(passed + failed, active.length),

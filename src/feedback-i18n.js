@@ -47,7 +47,7 @@ export const feedbackMessages = {
       active: 'En alcance',
       closed: 'Cierre administrativo',
       cancelled: 'Cancelado',
-      excluded: 'Fuera de alcance',
+      excluded: 'No aplica',
     },
     bugState: 'Estado del bug',
     bugFilter: 'Filtrar bugs',
@@ -60,6 +60,7 @@ export const feedbackMessages = {
       fixed: 'Corregido',
       closed: 'Cerrado',
       cancelled: 'Cancelado',
+      not_applicable: 'No aplica',
     },
     bugActions: {
       active: 'Analizar defecto',
@@ -68,6 +69,7 @@ export const feedbackMessages = {
       fixed: 'Confirmar disponibilidad del ajuste',
       closed: 'Sin acción pendiente',
       cancelled: 'Sin acción pendiente',
+      not_applicable: 'Sin acción pendiente',
     },
     caseActions: {
       blocked: 'Resolver bloqueo',
@@ -109,6 +111,13 @@ export const feedbackMessages = {
     qaFailed: 'Fallados',
     qaBlocked: 'Bloqueados',
     qaRetest: 'Retest',
+    qaCancelled: 'Cancelados',
+    qaNotApplicable: 'No aplica',
+    qaOutsideExecution: 'Cancelados y no aplicables',
+    qaOutsideExecutionHelp:
+      'Cancelados y No aplica se muestran por separado. No aumentan la ejecución ni la aprobación funcional.',
+    progressResolvedHelp:
+      'Trabajo resuelto: incluye completados, cancelados y No aplica; cada registro se cuenta una sola vez.',
   },
   en: {
     bugSourceConflict:
@@ -158,7 +167,7 @@ export const feedbackMessages = {
       active: 'In scope',
       closed: 'Administrative closure',
       cancelled: 'Cancelled',
-      excluded: 'Out of scope',
+      excluded: 'Not applicable',
     },
     bugState: 'Bug state',
     bugFilter: 'Filter bugs',
@@ -171,6 +180,7 @@ export const feedbackMessages = {
       fixed: 'Fixed',
       closed: 'Closed',
       cancelled: 'Cancelled',
+      not_applicable: 'Not applicable',
     },
     bugActions: {
       active: 'Investigate defect',
@@ -179,6 +189,7 @@ export const feedbackMessages = {
       fixed: 'Confirm fix availability',
       closed: 'No pending action',
       cancelled: 'No pending action',
+      not_applicable: 'No pending action',
     },
     caseActions: {
       blocked: 'Resolve blocker',
@@ -220,5 +231,12 @@ export const feedbackMessages = {
     qaFailed: 'Failed',
     qaBlocked: 'Blocked',
     qaRetest: 'Retest',
+    qaCancelled: 'Cancelled',
+    qaNotApplicable: 'Not applicable',
+    qaOutsideExecution: 'Cancelled and not applicable cases',
+    qaOutsideExecutionHelp:
+      'Cancelled and Not applicable are shown separately. They do not increase execution or functional approval.',
+    progressResolvedHelp:
+      'Resolved work: includes completed, cancelled and Not applicable records; each record is counted once.',
   },
 };

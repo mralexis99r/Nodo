@@ -53,4 +53,4 @@ La versión 1.0.0.4 añade la carga masiva de listas de casos sin pasos, desde u
 
 La versión 1.0.0.5 incorpora varios bugs por caso QA, detalle de cada vínculo y conteos por bug, con resultados de ejecución independientes. Consulta sus [notas de versión](release-1.0.0.5.md).
 
-La versión 1.0.0.6 corrige notas con colores RGB, navegación después del guardado, controles del editor y organización en móvil. Añade acento de interfaz por cuenta con contraste ajustado. Consulta las [notas de versión](release-1.0.0.6.md).
+La versión 1.0.0.7 distingue Cancelados y No aplica en reportes de progreso, resumen QA y gráficas. Incluye No aplica como estado independiente de bugs, con filtros y conteos por alcance. Consulta las [notas de versión](release-1.0.0.7.md).

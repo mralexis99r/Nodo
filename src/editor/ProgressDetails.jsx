@@ -9,7 +9,14 @@ export default function ProgressDetails({ block, pages, currentPage, scope, t, o
   const [filter, setFilter] = useState(null);
   const [page, setPage] = useState(1);
   const { records, counts } = progressDetails(block, pages, currentPage, scope);
-  const label = (key) => t(key === 'failed' ? 'failedBugs' : statusKeys[key]);
+  const label = (key) =>
+    t(
+      ['cancelled', 'excluded'].includes(key)
+        ? `caseDispositions.${key}`
+        : key === 'failed'
+          ? 'failedBugs'
+          : statusKeys[key],
+    );
   const selected = records.filter((row) => row.bucket === filter);
   const totalPages = Math.max(1, Math.ceil(selected.length / 20));
   const current = Math.min(page, totalPages);
@@ -48,7 +55,9 @@ export default function ProgressDetails({ block, pages, currentPage, scope, t, o
                 {row.reference && <p>{row.reference}</p>}
                 <p>
                   {row.kind === 'case'
-                    ? t(`caseResults.${caseState(row).result}`)
+                    ? ['cancelled', 'excluded'].includes(row.bucket)
+                      ? label(row.bucket)
+                      : t(`caseResults.${caseState(row).result}`)
                     : label(row.bucket)}
                 </p>
                 {row.sourceCaseUrl && (

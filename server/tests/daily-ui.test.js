@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import React, { act, useState } from 'react';
 import { translate } from '../../src/i18n.js';
 import { pageSchema } from '../schema.js';
+import { caseMetrics } from '../../shared/qa-model.js';
 
 async function screen(t) {
   await mkdir(resolve('node_modules/.cache'), { recursive: true });
@@ -40,7 +41,7 @@ async function screen(t) {
   await build({
     stdin: {
       contents:
-        "export {default as DailyWork} from './src/DailyWork.jsx'; export {default as TaskTable} from './src/editor/TaskTable.jsx'; export {default as QATracker} from './src/editor/QATracker.jsx'; export {default as CaseListImport} from './src/CaseListImport.jsx'; export {default as ImportProject} from './src/ImportProject.jsx'; export {default as Editor} from './src/editor/Editor.jsx'; export {default as Project} from './src/Project.jsx'; export {default as AccentPicker} from './src/AccentPicker.jsx'; export {default as RichText} from './src/editor/RichText.jsx';",
+        "export {default as DailyWork} from './src/DailyWork.jsx'; export {default as TaskTable} from './src/editor/TaskTable.jsx'; export {default as QATracker} from './src/editor/QATracker.jsx'; export {default as CaseListImport} from './src/CaseListImport.jsx'; export {default as ImportProject} from './src/ImportProject.jsx'; export {default as Editor} from './src/editor/Editor.jsx'; export {default as Project} from './src/Project.jsx'; export {default as AccentPicker} from './src/AccentPicker.jsx'; export {default as RichText} from './src/editor/RichText.jsx'; export {default as BugReport} from './src/editor/BugReport.jsx'; export {default as QASummary} from './src/editor/QASummary.jsx'; export {default as ProgressDetails} from './src/editor/ProgressDetails.jsx';",
       resolveDir: process.cwd(),
       loader: 'jsx',
     },
@@ -71,6 +72,148 @@ async function screen(t) {
     [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text);
   return { dom, root, ...components, t: tr, button };
 }
+
+test('terminal case reports drill into separate records and bug filters preserve terminal states in both languages', async (t) => {
+  const { root, dom, BugReport, QASummary, ProgressDetails } = await screen(t);
+  const cases = [
+    {
+      id: 'cancel',
+      title: 'Cancelled case',
+      reference: 'MTC_001',
+      result: 'failed',
+      disposition: 'cancelled',
+    },
+    {
+      id: 'na',
+      title: 'Not applicable case',
+      reference: 'MTC_002',
+      result: 'passed',
+      disposition: 'excluded',
+    },
+    {
+      id: 'active',
+      title: 'Active case',
+      reference: 'MTC_003',
+      result: 'failed',
+      disposition: 'active',
+      bugKeys: ['bug:active'],
+    },
+  ];
+  const page = {
+    id: 'feature',
+    title: 'Feature',
+    blocks: [{ id: 'cases', type: 'qa', kind: 'cases', rows: cases }],
+    bugRecords: ['active', 'cancelled', 'not_applicable'].map((state) => ({
+      id: state,
+      key: `bug:${state}`,
+      state,
+      title: `Bug ${state}`,
+      originPageId: 'feature',
+      members: [],
+      cases: [],
+    })),
+  };
+  const change = async (node, value) =>
+    act(async () => {
+      node.value = value;
+      node.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    });
+  for (const locale of ['es', 'en']) {
+    const tr = (key, values) => translate(locale, key, values);
+    const close = async () =>
+      act(async () => document.querySelector(`dialog button[aria-label="${tr('close')}"]`).click());
+    await act(async () =>
+      root.render(
+        React.createElement(ProgressDetails, {
+          key: `progress-${locale}`,
+          block: {},
+          pages: [page],
+          currentPage: page,
+          scope: 'page',
+          t: tr,
+          onNavigate: () => {},
+        }),
+      ),
+    );
+    for (const [state, title] of [
+      ['cancelled', 'Cancelled case'],
+      ['excluded', 'Not applicable case'],
+    ]) {
+      await act(async () =>
+        document
+          .querySelector(`button[aria-label="${tr(`caseDispositions.${state}`)}: 1"]`)
+          .click(),
+      );
+      assert.match(document.querySelector('dialog').textContent, new RegExp(title));
+      assert.equal(document.querySelectorAll('dialog article').length, 1);
+      assert.ok(!document.querySelector('dialog').textContent.includes('Active case'));
+      await close();
+    }
+    await act(async () =>
+      root.render(
+        React.createElement(QASummary, {
+          key: `summary-${locale}`,
+          pages: [page],
+          summary: caseMetrics(cases),
+          t: tr,
+          locale,
+        }),
+      ),
+    );
+    await act(async () =>
+      document
+        .querySelector(`button[aria-label="${tr('caseDispositions.excluded')} / Feature: 1"]`)
+        .click(),
+    );
+    assert.match(document.querySelector('dialog').textContent, /Not applicable case/);
+    assert.equal(document.querySelectorAll('dialog article').length, 1);
+    await close();
+    let updated;
+    await act(async () =>
+      root.render(
+        React.createElement(BugReport, {
+          key: `bugs-${locale}`,
+          block: { title: 'Bugs', scope: 'page', rows: [] },
+          pages: [page],
+          currentPage: page,
+          t: tr,
+          locale,
+          onChange: () => {},
+          onUpdateBug: async (bug, input) => {
+            updated = input;
+          },
+        }),
+      ),
+    );
+    const filter = document.querySelector(`select[aria-label="${tr('bugFilter')}"]`);
+    assert.match(document.querySelector('.report-record-list').textContent, /Bug active/);
+    assert.ok(
+      !document.querySelector('.report-record-list').textContent.includes('Bug not_applicable'),
+    );
+    for (const state of ['cancelled', 'not_applicable']) {
+      assert.equal(
+        [...filter.options].find((option) => option.value === state).textContent.trim(),
+        `${tr(`bugStates.${state}`)} (1)`,
+      );
+      await change(filter, state);
+      assert.equal(document.querySelectorAll('.report-record-list article').length, 1);
+      assert.ok(document.querySelector('.report-record-list').textContent.includes(`Bug ${state}`));
+    }
+    await change(filter, 'active');
+    await act(async () => document.querySelector('.report-record-list article button').click());
+    await change(
+      document.querySelector(`dialog select[aria-label="${tr('bugState')}"]`),
+      'not_applicable',
+    );
+    await act(async () =>
+      document
+        .querySelector('dialog form')
+        .dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })),
+    );
+    assert.equal(updated.state, 'not_applicable');
+    assert.equal(cases[2].result, 'failed');
+  }
+});
 
 test('daily work counters request the right type and open the exact record', async (t) => {
   const { root, DailyWork, t: tr } = await screen(t);

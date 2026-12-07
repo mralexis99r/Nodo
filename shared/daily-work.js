@@ -1,5 +1,5 @@
 import { bugReport } from './bugs.js';
-import { caseState } from './qa-model.js';
+import { caseState, bugIsUnresolved } from './qa-model.js';
 import { catalogValue } from './catalogs.js';
 
 export const dailyViews = [
@@ -93,7 +93,7 @@ export function dailyRecords(projects) {
         kind: 'bugs',
         result: bug.state,
         date: '',
-        pending: !['closed', 'cancelled'].includes(bug.state),
+        pending: bugIsUnresolved(bug),
         blocked: bug.state === 'active',
         waiting: bug.state === 'unconfirmed',
         retest: bug.state === 'ready_retest',

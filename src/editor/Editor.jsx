@@ -547,7 +547,7 @@ function Report({ block, summary, color, t, onChange, pages, currentPage, onNavi
         onNavigate={onNavigate}
       />
       <p>
-        {t('qaResolved')}. {t(summary.scope === 'page' ? 'autoPageReport' : 'autoReport')}
+        {t('progressResolvedHelp')} {t(summary.scope === 'page' ? 'autoPageReport' : 'autoReport')}
       </p>
     </div>
   );

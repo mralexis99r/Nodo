@@ -1,4 +1,10 @@
-import { caseResults, bugStates, caseState, bugStateFromLegacy } from './qa-model.js';
+import {
+  caseResults,
+  caseDispositions,
+  bugStates,
+  caseState,
+  bugStateFromLegacy,
+} from './qa-model.js';
 import { bugReport } from './bugs.js';
 import { qaStatuses } from './qa.js';
 
@@ -43,7 +49,12 @@ export function catalogValues(field, dataset = 'cases') {
   if (field === 'status')
     return dataset === 'tasks'
       ? workStatuses
-      : [...(dataset === 'cases' ? caseResults : bugStates), ...qaStatuses];
+      : [
+          ...(dataset === 'cases'
+            ? [...caseResults, ...caseDispositions.filter((value) => value !== 'active')]
+            : bugStates),
+          ...qaStatuses,
+        ];
   if (field === 'classification') return dataset === 'tasks' ? workAreas : qaClassifications;
   if (field === 'automation') return dataset === 'tasks' ? [] : automationStates;
   if (field === 'itemType') return workTypes;
@@ -99,9 +110,11 @@ export function catalogLabel(field, value, dataset, t) {
   if (field === 'status')
     return caseResults.includes(normalized) && dataset === 'cases'
       ? t(`caseResults.${normalized}`)
-      : bugStates.includes(normalized) && dataset === 'bugs'
-        ? t(`bugStates.${normalized}`)
-        : normalized;
+      : caseDispositions.includes(normalized) && dataset === 'cases'
+        ? t(`caseDispositions.${normalized}`)
+        : bugStates.includes(normalized) && dataset === 'bugs'
+          ? t(`bugStates.${normalized}`)
+          : normalized;
   if (field === 'priority') return t(normalized);
   return t(`catalogLabels.${normalized}`);
 }
@@ -120,7 +133,9 @@ export function groupRecords(pages, dataset, field) {
   for (const row of records) {
     const value =
       field === 'status' && dataset === 'cases'
-        ? caseState(row).result
+        ? caseState(row).disposition === 'active'
+          ? caseState(row).result
+          : caseState(row).disposition
         : field === 'status' && dataset === 'bugs'
           ? row.state || bugStateFromLegacy(row.status)
           : row[field] || (dataset === 'tasks' && field === 'itemType' ? 'task' : '');

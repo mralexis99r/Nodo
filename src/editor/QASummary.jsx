@@ -24,9 +24,11 @@ export default function QASummary({ summary, pages = [], onNavigate, locale = 'e
           !['cancelled', 'excluded'].includes(caseState(row).disposition)
         : filter === 'resolvedRate'
           ? caseWorkStatus(row) === 'done'
-          : caseState(row).result === filter &&
-            (caseState(row).disposition === 'active' ||
-              (filter === 'review' && caseState(row).disposition === 'closed'));
+          : ['cancelled', 'excluded'].includes(filter)
+            ? caseState(row).disposition === filter
+            : caseState(row).result === filter &&
+              (caseState(row).disposition === 'active' ||
+                (filter === 'review' && caseState(row).disposition === 'closed'));
   const visible = selection
     ? rows.filter(
         (row) =>
@@ -87,6 +89,19 @@ export default function QASummary({ summary, pages = [], onNavigate, locale = 'e
           </button>
         ))}
       </div>
+      <div className="qa-attention" aria-label={t('qaOutsideExecution')}>
+        {['cancelled', 'excluded'].map((key) => (
+          <button
+            key={key}
+            className="button secondary"
+            onClick={() => open(key, null, t(`caseDispositions.${key}`))}
+          >
+            {t(`caseDispositions.${key}`)}{' '}
+            <strong>{rows.filter((row) => matches(row, key)).length}</strong>
+          </button>
+        ))}
+      </div>
+      <p className="qa-provenance">{t('qaOutsideExecutionHelp')}</p>
       {!!modules.length && (
         <div className="task-table-scroll">
           <table className="qa-module-table">
@@ -101,6 +116,8 @@ export default function QASummary({ summary, pages = [], onNavigate, locale = 'e
                   'qaBlocked',
                   'qaRetest',
                   'qaPending',
+                  'qaCancelled',
+                  'qaNotApplicable',
                   'qaNextAction',
                 ].map((key) => (
                   <th key={key}>{t(key)}</th>
@@ -130,6 +147,23 @@ export default function QASummary({ summary, pages = [], onNavigate, locale = 'e
                     <td>{m.blocked}</td>
                     <td>{m.retest}</td>
                     <td>{m.notRun + m.running + m.review}</td>
+                    {['cancelled', 'excluded'].map((key) => (
+                      <td key={key}>
+                        <button
+                          className="text-link"
+                          aria-label={`${t(`caseDispositions.${key}`)} / ${pageTitle(module, locale)}: ${m[key]}`}
+                          onClick={() =>
+                            open(
+                              key,
+                              module.id,
+                              `${pageTitle(module, locale)} / ${t(`caseDispositions.${key}`)}`,
+                            )
+                          }
+                        >
+                          {m[key]}
+                        </button>
+                      </td>
+                    ))}
                     <td>
                       <button
                         className="text-link"
@@ -163,7 +197,11 @@ export default function QASummary({ summary, pages = [], onNavigate, locale = 'e
                 <strong>
                   {row.caseId || row.reference} / {row.title}
                 </strong>
-                <p>{t(`caseResults.${caseState(row).result}`)}</p>
+                <p>
+                  {t(`caseResults.${caseState(row).result}`)}
+                  {caseState(row).disposition !== 'active' &&
+                    ` / ${t(`caseDispositions.${caseState(row).disposition}`)}`}
+                </p>
                 <button
                   className="text-link"
                   onClick={() => {
